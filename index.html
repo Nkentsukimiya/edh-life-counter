@@ -1,0 +1,2219 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#000000" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、毒、先手決めに対応。" />
+<link rel="icon" href="data:," />
+<title>EDHライフカウンター</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #000;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+    overscroll-behavior: none;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  button { font-family: inherit; cursor: pointer; }
+  button:disabled { opacity: .35; cursor: default; }
+
+  #app {
+    position: relative;
+    height: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    background: #000;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* ---------- board / tiles ---------- */
+  #grid {
+    position: absolute; inset: 0;
+    display: grid;
+    gap: 6px;
+    padding: 6px;
+    background: #000;
+  }
+  #grid.count4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  #grid.count3 { grid-template-columns: 1fr 1fr; grid-template-rows: 2fr 1fr; }
+  #grid.count3 .tile.span2 { grid-column: 1 / -1; }
+
+  .tile {
+    position: relative;
+    border-radius: 18px;
+    background: var(--bg);
+    color: #111;
+    overflow: hidden;
+    transition: filter .35s ease;
+  }
+  .tile.defeated:not(.cmd-mode) { filter: grayscale(1) brightness(.55); }
+  .tile.cmd-receiver { background: #26272e; color: #fff; }
+  .tile.first::after {
+    content: "";
+    position: absolute; inset: 0;
+    border-radius: 18px;
+    box-shadow: inset 0 0 0 7px #fff, inset 0 0 40px rgba(255,255,255,.6);
+    pointer-events: none;
+    animation: firstPulse 1.1s ease-in-out infinite alternate;
+    z-index: 6;
+  }
+  /* just decided: extra-thick frame with a stronger glow pulse */
+  .tile.first.first-reveal::after {
+    animation: firstRevealPulse .55s ease-in-out infinite alternate;
+  }
+  .tile.choosing::after {
+    content: "";
+    position: absolute; inset: 0;
+    border-radius: 18px;
+    box-shadow: inset 0 0 0 7px rgba(255,255,255,.95), inset 0 0 30px rgba(255,255,255,.45);
+    pointer-events: none;
+    z-index: 6;
+  }
+  @keyframes firstPulse {
+    from { box-shadow: inset 0 0 0 6px rgba(255,255,255,.8), inset 0 0 24px rgba(255,255,255,.35); }
+    to   { box-shadow: inset 0 0 0 8px #fff, inset 0 0 52px rgba(255,255,255,.8); }
+  }
+  @keyframes firstRevealPulse {
+    from { box-shadow: inset 0 0 0 8px #fff, inset 0 0 36px rgba(255,255,255,.55); }
+    to   { box-shadow: inset 0 0 0 12px #fff, inset 0 0 72px rgba(255,255,255,.95); }
+  }
+
+  /* face is the player's own view, rotated to face their seat */
+  .face {
+    position: absolute;
+    left: 50%; top: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .life-view {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tile.cmd-mode .life-view { display: none; }
+  /* life total stays dead-centre regardless of buttons / poison */
+  .life-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .tile.defeated .hint { display: none; }
+  .life {
+    font-size: clamp(72px, 25vw, 124px);
+    font-weight: 300;
+    line-height: .95;
+    letter-spacing: .01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .life.pop { animation: pop .22s ease; }
+  @keyframes pop { 40% { transform: scale(1.07); } }
+  .delta {
+    position: absolute;
+    left: calc(100% + 10px);
+    bottom: 4px;
+    font-size: 30px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    transition: opacity .3s ease;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .delta.show { opacity: .85; }
+
+  .hint {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 30px;
+    font-weight: 300;
+    opacity: .32;
+    pointer-events: none;
+    line-height: 1;
+  }
+  .hint.plus { top: 10px; }
+  .hint.minus { bottom: 26px; }
+  .handle-side {
+    position: absolute;
+    right: 7px; top: 50%;
+    transform: translateY(-50%);
+    width: 5px; height: 52px;
+    border-radius: 3px;
+    background: rgba(0,0,0,.28);
+    pointer-events: none;
+  }
+  .handle-bottom {
+    position: absolute;
+    left: 50%; bottom: 8px;
+    transform: translateX(-50%);
+    width: 46px; height: 5px;
+    border-radius: 3px;
+    background: rgba(0,0,0,.28);
+    pointer-events: none;
+  }
+
+  .order-badge {
+    position: absolute;
+    left: 28px; top: 10px;
+    min-width: 34px; height: 34px;
+    padding: 0 8px;
+    border-radius: 17px;
+    background: #111;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 800;
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 4;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 10px rgba(0,0,0,.35);
+  }
+  .order-badge.show { display: flex; }
+  .order-badge.first-order { background: #fff; color: #111; }
+
+  .dead-label {
+    position: absolute;
+    left: 50%; top: calc(50% + 66px);
+    transform: translateX(-50%);
+    background: rgba(0,0,0,.75);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .3em;
+    text-indent: .3em;
+    padding: 5px 16px;
+    border-radius: 999px;
+    display: none;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .tile.defeated .dead-label { display: block; }
+
+  /* action buttons stacked on the player's left, clear of the centred
+     life total so showing/hiding them never shifts the number */
+  .left-controls {
+    position: absolute;
+    left: 8px; top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    z-index: 4;
+  }
+
+  /* poison indicator: horizontal pill at the player's upper-right,
+     separate from the action buttons on the left */
+  .poison {
+    position: absolute;
+    right: 20px; top: 16px;
+    z-index: 4;
+    display: none;
+    align-items: center;
+    gap: 2px;
+    background: rgba(20,60,25,.82);
+    color: #eaffea;
+    border-radius: 999px;
+    padding: 3px;
+  }
+  .poison.show { display: flex; }
+  .poison button {
+    width: 32px; height: 32px;
+    border: none; border-radius: 999px;
+    background: rgba(255,255,255,.16);
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+    padding: 0;
+    flex: none;
+  }
+  .poison button:active { background: rgba(255,255,255,.38); }
+  .poison .pval {
+    display: flex; align-items: center; gap: 3px;
+    font-size: 16px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 0 3px;
+  }
+  .poison .pval svg { width: 14px; height: 14px; fill: #b9f6c3; }
+  .poison.lethal { background: rgba(120,20,20,.88); }
+
+  /* commander damage received: chips on the player's right, one row
+     per opponent (partner A/B side by side in that opponent's row).
+     Only damage actually taken shows, so the usual case is 1-2 chips;
+     even the maximum (every opponent partnered) is 3 rows and stays
+     clear of the centred life total. With the poison indicator shown
+     the chips sit below it; otherwise they centre on the right edge. */
+  .cmd-chips {
+    position: absolute;
+    right: 18px; top: 50%;
+    transform: translateY(-50%);
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    pointer-events: none;
+    transition: top .25s ease, transform .25s ease;
+  }
+  .cmd-chips:empty { display: none; }
+  .tile.has-poison .cmd-chips {
+    top: 62px;
+    transform: none;
+  }
+  .cmd-chip-row { display: flex; gap: 5px; }
+  .cmd-chip {
+    position: relative;
+    width: clamp(24px, calc(15.8vw - 25px), 34px);
+    height: clamp(24px, calc(15.8vw - 25px), 34px);
+    border-radius: 50%;
+    background: var(--chip);
+    color: #111;
+    border: 2px solid rgba(0,0,0,.45);
+    box-shadow: 0 2px 8px rgba(0,0,0,.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(13px, 4.2vw, 16px);
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .cmd-chip .ab {
+    position: absolute;
+    left: -5px; top: -5px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #111;
+    color: #fff;
+    border: 1.5px solid #fff;
+    font-size: 10px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .actions:empty { display: none; }
+  .action-btn {
+    border: none;
+    border-radius: 999px;
+    background: rgba(0,0,0,.62);
+    color: #fff;
+    min-width: 82px;
+    min-height: 42px;
+    padding: 6px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .action-btn:active { background: rgba(0,0,0,.85); transform: scale(.97); }
+
+  /* ---------- center button ---------- */
+  #centerBtn {
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 66px; height: 66px;
+    border-radius: 50%;
+    border: 5px solid #000;
+    background: #111;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+    z-index: 10;
+    box-shadow: 0 2px 14px rgba(0,0,0,.45);
+  }
+  #centerBtn.count3 { top: calc(66.666% + 1px); }
+  #centerBtn:active { background: #2c2c30; }
+  #centerBtn svg { width: 38px; height: 38px; }
+  /* timer ON: the countdown replaces the gear in the centre button;
+     tapping it still opens the menu */
+  #centerBtn .timer-text {
+    display: none;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: .02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  #centerBtn .timer-text.long { font-size: 16px; }
+  #centerBtn.timer-on svg { display: none; }
+  #centerBtn.timer-on .timer-text { display: block; }
+  #centerBtn.timer-running { background: #0b3b36; }
+  #centerBtn.timer-done { background: #7f1d1d; }
+
+  #banner {
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, calc(-50% - 86px));
+    background: rgba(10,10,12,.94);
+    color: #fff;
+    border: 2px solid rgba(255,255,255,.55);
+    border-radius: 999px;
+    padding: 8px 20px 8px 16px;
+    font-size: 17px;
+    font-weight: 800;
+    white-space: nowrap;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    z-index: 11;
+    box-shadow: 0 8px 32px rgba(0,0,0,.6);
+  }
+  #banner.count3 { top: calc(66.666% + 1px); }
+  #banner.show { display: flex; animation: bannerPop .35s ease; }
+  @keyframes bannerPop {
+    0% { transform: translate(-50%, calc(-50% - 86px)) scale(.8); opacity: 0; }
+    60% { transform: translate(-50%, calc(-50% - 86px)) scale(1.06); opacity: 1; }
+    100% { transform: translate(-50%, calc(-50% - 86px)) scale(1); }
+  }
+  #banner .dot {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    flex: none;
+  }
+  /* "先手は ● プレイヤー": the dot stands in for the colour name,
+     so it sits inline in the phrase as the single colour marker */
+  #banner .banner-first {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  /* large arrow that actually rotates in the turn direction */
+  #banner .dir-arrow {
+    display: flex;
+    flex: none;
+    width: 42px; height: 42px;
+  }
+  #banner .dir-arrow svg { width: 100%; height: 100%; }
+  #banner .dir-arrow.cw { animation: spinCw 1.6s linear infinite; }
+  #banner .dir-arrow.ccw { animation: spinCcw 1.6s linear infinite; }
+  @keyframes spinCw { to { transform: rotate(360deg); } }
+  @keyframes spinCcw { to { transform: rotate(-360deg); } }
+
+  /* ---------- overlays / sheets ---------- */
+  .overlay {
+    position: absolute; inset: 0;
+    background: rgba(0,0,0,.55);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    touch-action: auto;
+  }
+  .overlay.open { display: flex; }
+  .sheet {
+    background: #17181d;
+    color: #f2f2f4;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 24px;
+    padding: 18px 20px 14px;
+    width: min(92vw, 440px);
+    max-height: 92dvh;
+    overflow-y: auto;
+    box-shadow: 0 18px 50px rgba(0,0,0,.6);
+    flex: none;
+  }
+  .sheet h3 { margin: 2px 0 8px; font-size: 13px; color: #a7a9b3; letter-spacing: .08em; font-weight: 700; }
+  .sheet-top {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 36px;
+    margin-bottom: 6px;
+  }
+  .sheet-top .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+  .sheet-title { font-size: 17px; font-weight: 800; letter-spacing: .04em; margin-left: 10px; }
+  .sheet-top .spacer { flex: 1; }
+  .x-btn {
+    width: 40px; height: 40px;
+    margin: -6px -8px -6px 0;
+    border: none; border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+  }
+  .x-btn:active { background: rgba(255,255,255,.12); }
+  .x-btn svg { width: 24px; height: 24px; }
+
+  /* main actions: big icon + one short label, like the reference menu */
+  .icon-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 10px 0 18px;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+    margin-bottom: 6px;
+  }
+  .icon-action {
+    flex: 0 0 33.333%;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    border: none; border-radius: 18px;
+    background: transparent;
+    color: #fff;
+    padding: 14px 4px 10px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  .icon-action svg { width: 52px; height: 52px; }
+  .icon-action:active { background: rgba(255,255,255,.1); }
+  .icon-action.confirm { color: #ff6b60; }
+  .icon-action:disabled { opacity: .3; }
+  .icon-action.active { color: #2dd4bf; }
+
+  /* timer / dice sub-panels inside the menu sheet */
+  .panel-title { font-size: 17px; font-weight: 800; letter-spacing: .04em; }
+  .back-btn {
+    width: 40px; height: 40px;
+    margin: -6px 0 -6px -8px;
+    border: none; border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+  }
+  .back-btn:active { background: rgba(255,255,255,.12); }
+  .back-btn svg { width: 24px; height: 24px; }
+  .timer-big {
+    text-align: center;
+    font-size: 64px;
+    font-weight: 300;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    padding: 8px 0 14px;
+  }
+  .timer-big.done { color: #ff6b60; font-weight: 700; }
+  .panel-btns { display: flex; gap: 10px; padding: 16px 0 8px; }
+  .pill-btn {
+    flex: 1;
+    min-height: 52px;
+    border: none;
+    border-radius: 999px;
+    background: #26272f;
+    color: #fff;
+    font-size: 16.5px;
+    font-weight: 800;
+    letter-spacing: .04em;
+  }
+  .pill-btn.primary { background: #0f766e; }
+  .pill-btn:active { transform: scale(.97); }
+  .pill-btn:disabled { opacity: .35; }
+  .dice-result {
+    min-height: 118px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 2px;
+    padding: 6px 0 10px;
+    border-radius: 18px;
+  }
+  .dice-result .r-label { font-size: 14px; font-weight: 700; color: #a7a9b3; letter-spacing: .12em; }
+  .dice-result .r-value {
+    font-size: 72px; font-weight: 300; line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  /* while rolling the number stays dim and slightly small, so the
+     settled flash below reads as "decided" at a glance */
+  .dice-result.rolling .r-value {
+    opacity: .45;
+    transform: scale(.92);
+  }
+  .dice-result.settled { animation: diceGlow .7s ease-out; }
+  .dice-result.settled .r-value { animation: diceSettle .7s ease-out; }
+  @keyframes diceGlow {
+    0% {
+      background: rgba(20,184,166,.38);
+      box-shadow: inset 0 0 0 2px rgba(45,212,191,.95), 0 0 36px rgba(20,184,166,.75);
+    }
+    100% {
+      background: rgba(20,184,166,0);
+      box-shadow: inset 0 0 0 2px rgba(45,212,191,0), 0 0 0 rgba(20,184,166,0);
+    }
+  }
+  @keyframes diceSettle {
+    0% {
+      transform: scale(.92);
+      color: #fff;
+      text-shadow: 0 0 6px rgba(255,255,255,.4);
+    }
+    35% {
+      transform: scale(1.22);
+      color: #ccfbf1;
+      text-shadow: 0 0 18px rgba(45,212,191,1), 0 0 44px rgba(20,184,166,.9);
+    }
+    100% {
+      transform: scale(1);
+      color: #fff;
+      text-shadow: 0 0 0 rgba(45,212,191,0);
+    }
+  }
+  .dice-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+  .dice-btn {
+    min-height: 56px;
+    border: 1.5px solid rgba(255,255,255,.14);
+    border-radius: 15px;
+    background: #22232a;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .dice-btn:active { transform: scale(.96); }
+  .dice-btn.on { border-color: #14b8a6; background: #14302d; }
+
+  .row {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 50px;
+    padding: 7px 2px;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+  .row:last-child { border-bottom: none; }
+  .row .grow { flex: 1; }
+  .row .label { font-size: 16px; font-weight: 600; }
+  .row .desc { font-size: 12.5px; color: #a7a9b3; margin-top: 2px; line-height: 1.45; }
+
+  .seg { display: flex; background: #26272f; border-radius: 12px; padding: 3px; gap: 3px; }
+  .seg button {
+    border: none; background: transparent; color: #c9cbd4;
+    min-width: 64px; min-height: 40px;
+    border-radius: 9px;
+    font-size: 15.5px; font-weight: 700;
+    padding: 0 14px;
+  }
+  .seg button.on { background: #0f766e; color: #fff; }
+
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button {
+    width: 44px; height: 44px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 12px;
+    background: #26272f;
+    color: #fff;
+    font-size: 24px;
+    line-height: 1;
+    padding: 0;
+  }
+  .stepper button:active { background: #34353f; }
+  .stepper .val {
+    min-width: 52px;
+    text-align: center;
+    font-size: 24px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .stepper .val.lethal { color: #ff6b60; }
+
+  .switch {
+    position: relative;
+    width: 56px; height: 34px;
+    border: none; border-radius: 999px;
+    background: #3a3b45;
+    padding: 0;
+    flex: none;
+    transition: background .2s ease;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    left: 3px; top: 3px;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .2s ease;
+  }
+  .switch[aria-checked="true"] { background: #0f766e; }
+  .switch[aria-checked="true"]::after { transform: translateX(22px); }
+  .switch.small { width: 50px; height: 30px; }
+  .switch.small::after { width: 24px; height: 24px; }
+  .switch.small[aria-checked="true"]::after { transform: translateX(20px); }
+
+  .opt {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%;
+    min-height: 58px;
+    margin: 0 0 9px;
+    padding: 9px 14px;
+    border: 1.5px solid rgba(255,255,255,.14);
+    border-radius: 15px;
+    background: #22232a;
+    color: #fff;
+    text-align: left;
+  }
+  .opt .grow { flex: 1; }
+  .opt .label { font-size: 16.5px; font-weight: 700; }
+  .opt .desc { font-size: 12.5px; color: #a7a9b3; margin-top: 2px; line-height: 1.45; }
+  .opt .check {
+    width: 27px; height: 27px; flex: none;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 800; color: transparent;
+  }
+  .opt.on { border-color: #14b8a6; background: #14302d; }
+  .opt.on .check { background: #14b8a6; border-color: #14b8a6; color: #04211d; }
+  .opt:disabled { opacity: .38; }
+  .opt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .opt-grid .opt {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0;
+    min-height: 74px;
+    padding: 10px 12px;
+  }
+  .opt-grid .opt .check { align-self: flex-end; margin-top: auto; }
+  .opt-grid .opt .desc { font-size: 11.5px; line-height: 1.45; }
+  .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .toggle-grid .row {
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 15px;
+    background: #1e1f26;
+    padding: 10px 12px;
+    align-items: flex-start;
+  }
+
+  /* commander damage: tiles temporarily switch to input view */
+  .cmd-view {
+    position: absolute; inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 14px;
+  }
+  .tile.cmd-mode .cmd-view { display: flex; }
+  .cmd-label {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    opacity: .72;
+    white-space: nowrap;
+  }
+  .cmd-inputs { display: flex; align-items: center; gap: 18px; }
+  .cmd-input { display: flex; align-items: center; gap: 10px; }
+  .cmd-input .cap {
+    font-size: 15px; font-weight: 800; opacity: .6;
+    align-self: flex-start; margin-top: 8px;
+  }
+  .cmd-num {
+    font-size: clamp(58px, 17vw, 80px);
+    font-weight: 300;
+    line-height: 1;
+    min-width: 1.15em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .cmd-inputs.partner { gap: 14px; }
+  .cmd-inputs.partner .cmd-input { gap: 8px; }
+  .cmd-inputs.partner .cmd-num { font-size: clamp(42px, 12vw, 56px); min-width: .68em; }
+  .cmd-num.lethal { color: #a4161a; font-weight: 800; }
+  .cmd-step {
+    width: 54px; height: 54px;
+    border: none; border-radius: 50%;
+    background: rgba(0,0,0,.18);
+    color: #111;
+    font-size: 32px; font-weight: 300;
+    line-height: 1;
+    padding: 0;
+    flex: none;
+  }
+  .cmd-step:active { background: rgba(0,0,0,.36); }
+  .cmd-inputs.partner .cmd-step { width: 44px; height: 44px; font-size: 26px; }
+  .partner-row {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 14.5px; font-weight: 700;
+  }
+  .partner-row .switch { background: rgba(0,0,0,.28); }
+  .partner-row .switch[aria-checked="true"] { background: #111; }
+
+  .cmd-title {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .cmd-sub {
+    font-size: 15.5px;
+    opacity: .82;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .cmd-sub .dot {
+    display: inline-block;
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: -1px;
+  }
+  .cmd-sub .life-val {
+    font-size: 24px;
+    font-weight: 800;
+    margin-left: 8px;
+    vertical-align: -3px;
+  }
+  .cmd-back {
+    margin-top: 8px;
+    min-height: 46px;
+    padding: 8px 30px;
+    border: none;
+    border-radius: 999px;
+    background: #ffc61a;
+    color: #111;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  .cmd-back:active { background: #e5ae00; transform: scale(.97); }
+
+  /* ---------- life history (full screen) ---------- */
+  #historyOverlay {
+    position: absolute; inset: 0;
+    z-index: 30;
+    display: none;
+    flex-direction: column;
+    background: #000;
+    touch-action: auto;
+  }
+  #historyOverlay.open { display: flex; animation: histIn .22s ease; }
+  @keyframes histIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  .hist-head {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+    background: #101014;
+    border-bottom: 1px solid rgba(255,255,255,.28);
+  }
+  .hist-title { font-size: 17px; font-weight: 800; letter-spacing: .1em; }
+  .hist-head button {
+    width: 46px; height: 46px;
+    border: none; border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+  }
+  .hist-head button:active { background: rgba(255,255,255,.14); }
+  .hist-head svg { width: 29px; height: 29px; }
+  .hist-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+  .hist-body { position: relative; min-height: 100%; }
+  .hist-bg { position: absolute; inset: 0; display: grid; }
+  .hist-col-bg {
+    background: linear-gradient(rgba(0,0,0,.58), rgba(0,0,0,.58)), var(--col);
+  }
+  .hist-col-bg + .hist-col-bg { border-left: 2px solid rgba(255,255,255,.85); }
+  .hist-rows {
+    position: relative;
+    padding: 16px 0 calc(28px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  }
+  .hist-row { display: grid; }
+  .hist-cell {
+    position: relative;
+    min-height: 88px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 8px;
+    color: var(--hist, #fff);
+  }
+  /* short tick from the number out to each column divider */
+  .hist-cell.entry::before,
+  .hist-cell.entry::after {
+    content: "";
+    position: absolute;
+    top: 27px;
+    width: 16px; height: 2px;
+    background: rgba(255,255,255,.8);
+  }
+  .hist-cell.entry::before { left: 0; }
+  .hist-cell.entry::after { right: 0; }
+  .hist-cell.entry:first-child::before { display: none; }
+  .hist-cell.entry:last-child::after { display: none; }
+  .hist-num {
+    font-size: 38px;
+    font-weight: 300;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .hist-cell svg { width: 23px; height: 23px; fill: currentColor; margin-top: 6px; }
+  .hist-cell.latest .hist-num {
+    font-weight: 700;
+    text-shadow: 0 0 16px currentColor;
+  }
+  .hist-cell.latest svg { filter: drop-shadow(0 0 7px currentColor); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile.first::after, .tile.first.first-reveal::after { animation: none; }
+    .life.pop { animation: none; }
+    #banner.show { animation: none; }
+    #banner .dir-arrow.cw, #banner .dir-arrow.ccw { animation: none; }
+    .dice-result.settled, .dice-result.settled .r-value { animation: none; }
+    #historyOverlay.open { animation: none; }
+    .dice-result.settled .r-value {
+      color: #5eead4;
+      text-shadow: 0 0 16px rgba(45,212,191,.8);
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="grid" class="count4"></div>
+
+  <button id="banner" type="button" aria-label="先手表示を閉じる"></button>
+
+  <button id="centerBtn" type="button" aria-label="メニューを開く">
+    <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round" aria-hidden="true">
+      <polygon points="37.4,19.5 43.7,17.6 43.9,6.4 56.1,6.4 56.3,17.6 62.6,19.5 68.5,22.6 76.5,14.9 85.1,23.5 77.4,31.5 80.5,37.4 82.4,43.7 93.6,43.9 93.6,56.1 82.4,56.3 80.5,62.6 77.4,68.5 85.1,76.5 76.5,85.1 68.5,77.4 62.6,80.5 56.3,82.4 56.1,93.6 43.9,93.6 43.7,82.4 37.4,80.5 31.5,77.4 23.5,85.1 14.9,76.5 22.6,68.5 19.5,62.6 17.6,56.3 6.4,56.1 6.4,43.9 17.6,43.7 19.5,37.4 22.6,31.5 14.9,23.5 23.5,14.9 31.5,22.6" fill="rgba(255,255,255,.12)"/>
+      <circle cx="50" cy="50" r="13"/>
+    </svg>
+    <span class="timer-text" aria-hidden="true">60:00</span>
+  </button>
+
+  <!-- global menu -->
+  <div class="overlay" id="menuOverlay" role="dialog" aria-modal="true" aria-label="全体メニュー">
+    <div class="sheet" id="menuSheet"></div>
+  </div>
+
+  <!-- per-player settings -->
+  <div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-label="表示設定">
+    <div class="sheet" id="settingsSheet"></div>
+  </div>
+
+  <!-- life history -->
+  <div id="historyOverlay" role="dialog" aria-modal="true" aria-label="ライフ履歴">
+    <div class="hist-head">
+      <button type="button" id="histBack" aria-label="メニューに戻る">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7"/></svg>
+      </button>
+      <span class="hist-title">履歴</span>
+      <button type="button" id="histClose" aria-label="閉じる">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+    <div class="hist-scroll" id="histScroll">
+      <div class="hist-body" id="histBody"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "edh-life-counter-v1";
+
+  var ACTION_DEFS = {
+    ping:   { name: "Ping",   desc: "相手全員のライフ −1（自分の回復なし）" },
+    extort: { name: "Extort", desc: "相手全員のライフ −1、自分は相手の人数分回復" },
+    drain:  { name: "Drain",  desc: "相手全員のライフ −1、自分は +1 回復" }
+  };
+  var ACTION_KEYS = ["ping", "extort", "drain"];
+
+  // slot layout per player count. rot: CSS rotation of that player's view.
+  // Side seats read toward the centre: left tiles rotate +90deg (glyph tops
+  // point right), right tiles -90deg (tops point left), matching the
+  // reference layout. Tap halves, swipe directions and sheet rotation all
+  // derive from rot, so they follow.
+  var SLOTS = {
+    4: [
+      { player: 0, rot:  90, color: "#12919e", colorName: "青緑", hist: "#25c6da" },
+      { player: 1, rot: -90, color: "#ffc61a", colorName: "黄色", hist: "#ffc61a" },
+      { player: 2, rot:  90, color: "#f24949", colorName: "赤", hist: "#ff5c5c" },
+      { player: 3, rot: -90, color: "#79c142", colorName: "緑", hist: "#8fd94f" }
+    ],
+    3: [
+      { player: 0, rot:  90, color: "#12919e", colorName: "青緑", hist: "#25c6da" },
+      { player: 1, rot: -90, color: "#12b76a", colorName: "緑", hist: "#2ee59d" },
+      { player: 2, rot:   0, color: "#ff9f1c", colorName: "オレンジ", hist: "#ffab2e", span2: true }
+    ]
+  };
+  // seat order around the table, clockwise as seen from above
+  var SEAT_ORDER = { 4: [0, 1, 3, 2], 3: [0, 1, 2] };
+
+  function freshPlayer(startLife) {
+    return {
+      life: startLife,
+      poison: 0,
+      actions: [],
+      showPoison: false,
+      grayout: true,
+      cmd: {},      // opponentIndex -> [damageA, damageB]
+      partner: {}   // opponentIndex -> bool
+    };
+  }
+  function defaultState() {
+    return {
+      count: 4,
+      startLife: 40,
+      showDirection: true,
+      dirOnApplied: true,
+      timerOn: false,
+      timerMinutes: 60,
+      first: null,
+      direction: null, // 'cw' | 'ccw'
+      // life history: one entry per moment life changed, each a list
+      // of [player, lifeAfter] pairs (simultaneous changes share an entry)
+      history: [[[0, 40], [1, 40], [2, 40], [3, 40]]],
+      players: [freshPlayer(40), freshPlayer(40), freshPlayer(40), freshPlayer(40)]
+    };
+  }
+
+  var state = load();
+  var undoStack = [];
+  var tileEls = {};       // player -> tile element
+  var deltaTimers = {};
+  var deltaAccum = {};
+  var actionSig = {};
+  var settingsPlayer = null;
+  var cmdMode = null; // player index receiving commander damage, or null
+  var sheetRot = 0;
+  var restartArmed = false;
+  var choosing = false;
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      var s = JSON.parse(raw);
+      var d = defaultState();
+      if (!s || !Array.isArray(s.players)) return d;
+      d.count = s.count === 3 ? 3 : 4;
+      d.startLife = typeof s.startLife === "number" ? s.startLife : 40;
+      // direction display defaults ON. States saved while it defaulted
+      // OFF get switched back on once; after that the menu toggle sticks.
+      if (s.dirOnApplied === true) {
+        d.showDirection = s.showDirection === true;
+      } else {
+        d.showDirection = true;
+      }
+      d.timerOn = s.timerOn === true;
+      d.timerMinutes = typeof s.timerMinutes === "number"
+        ? Math.min(999, Math.max(1, Math.round(s.timerMinutes))) : 60;
+      d.first = typeof s.first === "number" ? s.first : null;
+      d.direction = s.direction === "cw" || s.direction === "ccw" ? s.direction : null;
+      for (var i = 0; i < 4; i++) {
+        var p = s.players[i];
+        if (!p) continue;
+        var fp = freshPlayer(d.startLife);
+        fp.life = typeof p.life === "number" ? p.life : fp.life;
+        fp.poison = typeof p.poison === "number" ? p.poison : 0;
+        fp.actions = Array.isArray(p.actions) ? p.actions.filter(function (a) { return ACTION_DEFS[a]; }).slice(0, 2) : [];
+        fp.showPoison = !!p.showPoison;
+        fp.grayout = p.grayout !== false;
+        fp.cmd = p.cmd && typeof p.cmd === "object" ? p.cmd : {};
+        fp.partner = p.partner && typeof p.partner === "object" ? p.partner : {};
+        d.players[i] = fp;
+      }
+      d.history = [];
+      if (Array.isArray(s.history)) {
+        s.history.forEach(function (ev) {
+          if (!Array.isArray(ev)) return;
+          var pairs = ev.filter(function (pair) {
+            return Array.isArray(pair) &&
+              typeof pair[0] === "number" && pair[0] >= 0 && pair[0] < 4 &&
+              typeof pair[1] === "number";
+          }).map(function (pair) { return [pair[0], pair[1]]; });
+          if (pairs.length) d.history.push(pairs);
+        });
+        d.history = d.history.slice(-1000);
+      }
+      if (!d.history.length) {
+        // saved before history existed: start from the current totals
+        var base = [];
+        for (var j = 0; j < d.count; j++) base.push([j, d.players[j].life]);
+        d.history = [base];
+      }
+      return d;
+    } catch (e) {
+      return defaultState();
+    }
+  }
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function snapshot() { return JSON.parse(JSON.stringify(state)); }
+  function pushUndo() {
+    undoStack.push(snapshot());
+    if (undoStack.length > 60) undoStack.shift();
+  }
+
+  function activePlayers() {
+    var arr = [];
+    for (var i = 0; i < state.count; i++) arr.push(i);
+    return arr;
+  }
+  function slotOf(player) {
+    var slots = SLOTS[state.count];
+    for (var i = 0; i < slots.length; i++) if (slots[i].player === player) return slots[i];
+    return slots[0];
+  }
+  function colorOf(player) { return slotOf(player).color; }
+  function nameOf(player) { return slotOf(player).colorName + "プレイヤー"; }
+
+  function cmdDamage(player, opp) {
+    var c = state.players[player].cmd[opp];
+    return Array.isArray(c) ? c : [0, 0];
+  }
+  function maxCmd(player) {
+    var m = 0;
+    activePlayers().forEach(function (opp) {
+      if (opp === player) return;
+      var c = cmdDamage(player, opp);
+      m = Math.max(m, c[0] || 0, state.players[player].partner[opp] ? (c[1] || 0) : 0);
+    });
+    return m;
+  }
+  function isDefeated(player) {
+    var p = state.players[player];
+    return p.life <= 0 || p.poison >= 10 || maxCmd(player) >= 21;
+  }
+  // treated as out of the game (skipped by ping/extort/drain)
+  function isOut(player) {
+    return isDefeated(player) && state.players[player].grayout;
+  }
+
+  function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+  /* ---------------- timer ---------------- */
+  // ON/OFF and the start minutes persist with the rest of the state;
+  // the countdown itself is session-only and starts paused at the
+  // initial time on load.
+  var timerRemainingMs = state.timerMinutes * 60000;
+  var timerRunning = false;
+  var timerEndAt = 0;
+  var timerIv = null;
+  var menuView = "main"; // 'main' | 'timer' | 'dice'
+
+  function fmtTime(ms) {
+    var totalSec = Math.max(0, Math.ceil(ms / 1000));
+    var m = Math.floor(totalSec / 60);
+    var s = totalSec % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function updateCenterBtn() {
+    var btn = document.getElementById("centerBtn");
+    if (!btn) return;
+    btn.classList.toggle("timer-on", !!state.timerOn);
+    btn.classList.toggle("timer-running", !!state.timerOn && timerRunning);
+    btn.classList.toggle("timer-done", !!state.timerOn && timerRemainingMs <= 0);
+    var text = fmtTime(timerRemainingMs);
+    var el = btn.querySelector(".timer-text");
+    if (el) {
+      el.textContent = text;
+      el.classList.toggle("long", text.length > 5);
+    }
+    btn.setAttribute("aria-label", state.timerOn
+      ? "タイマー " + text + "、メニューを開く" : "メニューを開く");
+    // mirror into the timer panel when it is open
+    var big = document.getElementById("tBig");
+    if (big) {
+      big.textContent = text;
+      big.classList.toggle("done", timerRemainingMs <= 0);
+    }
+    var toggleBtn = document.getElementById("tToggle");
+    if (toggleBtn) {
+      toggleBtn.textContent = timerRunning ? "一時停止" : "開始";
+      toggleBtn.disabled = !state.timerOn;
+    }
+    var resetBtn = document.getElementById("tReset");
+    if (resetBtn) resetBtn.disabled = !state.timerOn;
+    ["tMinMinus", "tMinPlus"].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) b.disabled = timerRunning;
+    });
+  }
+  function stopTimerInterval() {
+    if (timerIv) { clearInterval(timerIv); timerIv = null; }
+  }
+  function timerTick() {
+    timerRemainingMs = Math.max(0, timerEndAt - Date.now());
+    if (timerRemainingMs <= 0) {
+      timerRunning = false;
+      stopTimerInterval();
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+    }
+    updateCenterBtn();
+  }
+  function startTimer() {
+    if (!state.timerOn || timerRunning) return;
+    if (timerRemainingMs <= 0) timerRemainingMs = state.timerMinutes * 60000;
+    timerRunning = true;
+    timerEndAt = Date.now() + timerRemainingMs;
+    stopTimerInterval();
+    timerIv = setInterval(timerTick, 200);
+    updateCenterBtn();
+  }
+  function pauseTimer() {
+    if (!timerRunning) return;
+    timerRemainingMs = Math.max(0, timerEndAt - Date.now());
+    timerRunning = false;
+    stopTimerInterval();
+    updateCenterBtn();
+  }
+  function resetTimer() {
+    timerRunning = false;
+    stopTimerInterval();
+    timerRemainingMs = state.timerMinutes * 60000;
+    updateCenterBtn();
+  }
+  function setTimerOn(on) {
+    state.timerOn = on;
+    // switching on (or off) always returns to the initial time, paused
+    resetTimer();
+    save();
+    updateCenterBtn();
+  }
+
+  /* ---------------- board construction ---------------- */
+
+  var grid = document.getElementById("grid");
+  var centerBtn = document.getElementById("centerBtn");
+  var banner = document.getElementById("banner");
+
+  var DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.7s6.5 7 6.5 11.3a6.5 6.5 0 1 1-13 0C5.5 9.7 12 2.7 12 2.7z"/></svg>';
+
+  function buildBoard() {
+    cmdMode = null;
+    grid.innerHTML = "";
+    grid.className = "count" + state.count;
+    centerBtn.classList.toggle("count3", state.count === 3);
+    banner.className = state.count === 3 ? "count3" : "";
+    tileEls = {};
+    actionSig = {};
+
+    SLOTS[state.count].forEach(function (slot) {
+      var p = slot.player;
+      var tile = document.createElement("div");
+      tile.className = "tile" + (slot.span2 ? " span2" : "");
+      tile.style.setProperty("--bg", slot.color);
+      tile.dataset.player = p;
+      tile.setAttribute("role", "group");
+      tile.setAttribute("aria-label", nameOf(p) + "のライフ");
+
+      var face = document.createElement("div");
+      face.className = "face";
+      face.style.transform = "translate(-50%,-50%) rotate(" + slot.rot + "deg)";
+      face.innerHTML =
+        '<div class="life-view">' +
+          '<div class="hint plus" aria-hidden="true">+</div>' +
+          '<div class="hint minus" aria-hidden="true">−</div>' +
+          '<div class="handle-side" aria-hidden="true"></div>' +
+          '<div class="handle-bottom" aria-hidden="true"></div>' +
+          '<div class="order-badge" aria-hidden="true"></div>' +
+          '<div class="life-wrap"><div class="life"></div><div class="delta"></div></div>' +
+          '<div class="dead-label">敗北</div>' +
+          '<div class="left-controls"><div class="actions"></div></div>' +
+          '<div class="poison">' +
+            '<button type="button" class="p-minus" aria-label="' + nameOf(p) + 'の毒を減らす">−</button>' +
+            '<div class="pval">' + DROP + '<span class="pnum">0</span></div>' +
+            '<button type="button" class="p-plus" aria-label="' + nameOf(p) + 'の毒を増やす">+</button>' +
+          '</div>' +
+          '<div class="cmd-chips" role="group" aria-label="' + nameOf(p) + 'が受けている統率者ダメージ"></div>' +
+        '</div>' +
+        '<div class="cmd-view"></div>';
+
+      tile.appendChild(face);
+      grid.appendChild(tile);
+      tileEls[p] = tile;
+
+      face.querySelector(".p-plus").addEventListener("click", function () { changePoison(p, 1); });
+      face.querySelector(".p-minus").addEventListener("click", function () { changePoison(p, -1); });
+
+      attachTileGestures(tile, slot);
+    });
+
+    fitFaces();
+    update();
+    updateCenterBtn();
+  }
+
+  function fitFaces() {
+    Object.keys(tileEls).forEach(function (key) {
+      var tile = tileEls[key];
+      var slot = slotOf(Number(key));
+      var face = tile.querySelector(".face");
+      if (slot.rot === 0) {
+        face.style.width = tile.clientWidth + "px";
+        face.style.height = tile.clientHeight + "px";
+      } else {
+        face.style.width = tile.clientHeight + "px";
+        face.style.height = tile.clientWidth + "px";
+      }
+    });
+  }
+
+  /* ---------------- gestures ---------------- */
+
+  // screen delta -> player-local delta (local +y = toward the player's seat)
+  function toLocal(rot, dx, dy) {
+    if (rot === -90) return { x: -dy, y: dx };
+    if (rot === 90) return { x: dy, y: -dx };
+    return { x: dx, y: dy };
+  }
+
+  function attachTileGestures(tile, slot) {
+    var p = slot.player;
+    var pointers = {};
+
+    tile.addEventListener("pointerdown", function (e) {
+      if (e.target.closest("button")) return;
+      if (choosing) return;
+      e.preventDefault();
+      try { tile.setPointerCapture(e.pointerId); } catch (err) {}
+      var rect = tile.getBoundingClientRect();
+      var local = toLocal(slot.rot, e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+      var g = {
+        x: e.clientX, y: e.clientY,
+        t: Date.now(),
+        half: local.y <= 0 ? 1 : -1,
+        longFired: false,
+        swiped: false,
+        timer: null,
+        repeatTimer: null
+      };
+      // long press: first ±10 after 650ms, then keep repeating every
+      // 450ms while held. One undo entry covers the whole press.
+      g.timer = setTimeout(function () {
+        if (cmdMode !== null) return;
+        g.longFired = true;
+        pushUndo();
+        changeLife(p, g.half * 10);
+        vibrate(35);
+        g.repeatTimer = setInterval(function () {
+          if (cmdMode !== null) { stopRepeat(g); return; }
+          changeLife(p, g.half * 10);
+          vibrate(20);
+        }, 450);
+      }, 650);
+      pointers[e.pointerId] = g;
+    });
+
+    function stopRepeat(g) {
+      if (g.repeatTimer) { clearInterval(g.repeatTimer); g.repeatTimer = null; }
+    }
+
+    tile.addEventListener("pointermove", function (e) {
+      var g = pointers[e.pointerId];
+      if (!g || g.swiped) return;
+      var local = toLocal(slot.rot, e.clientX - g.x, e.clientY - g.y);
+      var ax = Math.abs(local.x), ay = Math.abs(local.y);
+      if (g.longFired) {
+        // sliding away from the press point ends the repeat (small
+        // finger jitter while holding does not)
+        if (Math.max(ax, ay) > 28) { stopRepeat(g); g.swiped = true; }
+        return;
+      }
+      if (Math.max(ax, ay) > 14) clearTimeout(g.timer); // moving: not a long press
+      if (Math.max(ax, ay) < 44) return;
+      if (ay > ax * 1.2) {
+        if (local.y < 0 && cmdMode === null) { // swipe up (player's view) -> personal settings
+          g.swiped = true;
+          clearTimeout(g.timer);
+          vibrate(12);
+          openSettings(p);
+        }
+      } else if (ax > ay * 1.2) { // horizontal slide -> commander damage input / back
+        g.swiped = true;
+        clearTimeout(g.timer);
+        vibrate(12);
+        if (cmdMode === null) enterCommander(p);
+        else exitCommander();
+      }
+    });
+
+    function end(e, cancelled) {
+      var g = pointers[e.pointerId];
+      if (!g) return;
+      delete pointers[e.pointerId];
+      clearTimeout(g.timer);
+      stopRepeat(g);
+      if (cancelled || g.swiped || g.longFired) return;
+      if (cmdMode !== null) return; // taps don't change life in commander input view
+      var dist = Math.hypot(e.clientX - g.x, e.clientY - g.y);
+      if (dist < 18 && Date.now() - g.t < 650) {
+        pushUndo();
+        changeLife(p, g.half);
+        vibrate(8);
+      }
+    }
+    tile.addEventListener("pointerup", function (e) { end(e, false); });
+    tile.addEventListener("pointercancel", function (e) { end(e, true); });
+    tile.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  }
+
+  /* ---------------- mutations ---------------- */
+
+  function showDelta(player, amount) {
+    var tile = tileEls[player];
+    if (!tile) return;
+    deltaAccum[player] = (deltaAccum[player] || 0) + amount;
+    var el = tile.querySelector(".delta");
+    var v = deltaAccum[player];
+    el.textContent = (v > 0 ? "+" : "−") + Math.abs(v);
+    el.classList.add("show");
+    clearTimeout(deltaTimers[player]);
+    deltaTimers[player] = setTimeout(function () {
+      el.classList.remove("show");
+      deltaAccum[player] = 0;
+    }, 1300);
+  }
+
+  function recordLife(changes) {
+    if (!changes.length) return;
+    if (!Array.isArray(state.history)) state.history = [];
+    state.history.push(changes);
+    if (state.history.length > 1000) {
+      state.history.splice(0, state.history.length - 1000);
+    }
+  }
+  function initialHistory() {
+    return [activePlayers().map(function (p) {
+      return [p, state.players[p].life];
+    })];
+  }
+
+  function changeLife(player, amount) {
+    state.players[player].life += amount;
+    recordLife([[player, state.players[player].life]]);
+    showDelta(player, amount);
+    var lifeEl = tileEls[player] && tileEls[player].querySelector(".life");
+    if (lifeEl) {
+      lifeEl.classList.remove("pop");
+      void lifeEl.offsetWidth;
+      lifeEl.classList.add("pop");
+    }
+    update();
+    save();
+  }
+
+  function changePoison(player, amount) {
+    var p = state.players[player];
+    var next = Math.max(0, p.poison + amount);
+    if (next === p.poison) return;
+    pushUndo();
+    p.poison = next;
+    vibrate(10);
+    update();
+    save();
+  }
+
+  function runAction(player, key) {
+    pushUndo();
+    var opponents = activePlayers().filter(function (o) { return o !== player && !isOut(o); });
+    var changes = [];
+    opponents.forEach(function (o) {
+      state.players[o].life -= 1;
+      changes.push([o, state.players[o].life]);
+      showDelta(o, -1);
+    });
+    var gain = key === "extort" ? opponents.length : key === "drain" ? 1 : 0;
+    if (gain > 0) {
+      state.players[player].life += gain;
+      changes.push([player, state.players[player].life]);
+      showDelta(player, gain);
+    }
+    recordLife(changes);
+    vibrate(25);
+    update();
+    save();
+  }
+
+  /* ---------------- rendering ---------------- */
+
+  function turnOrders() {
+    // player -> order number (1-based), honouring direction
+    var orders = {};
+    if (state.first === null || !state.direction) return orders;
+    var seats = SEAT_ORDER[state.count];
+    var start = seats.indexOf(state.first);
+    if (start < 0) return orders;
+    for (var i = 0; i < seats.length; i++) {
+      var idx = state.direction === "cw"
+        ? seats[(start + i) % seats.length]
+        : seats[(start - i + seats.length * 2) % seats.length];
+      orders[idx] = i + 1;
+    }
+    return orders;
+  }
+
+  // Chips for commander damage this player has received: one row per
+  // opponent, in the opponent's tile colour. Partner commanders get
+  // separate A/B chips in the same row. Zero damage shows nothing.
+  function renderCmdChips(player, tile) {
+    var box = tile.querySelector(".cmd-chips");
+    if (!box) return;
+    var pl = state.players[player];
+    var html = "";
+    activePlayers().forEach(function (opp) {
+      if (opp === player) return;
+      var dmg = cmdDamage(player, opp);
+      var partner = !!pl.partner[opp];
+      var chips = "";
+      for (var idx = 0; idx < 2; idx++) {
+        if (idx === 1 && !partner) continue;
+        var v = dmg[idx] || 0;
+        if (v <= 0) continue;
+        var cap = partner ? (idx === 0 ? "A" : "B") : "";
+        chips += '<div class="cmd-chip" style="--chip:' + colorOf(opp) + '" role="img" aria-label="' +
+          nameOf(opp) + "の統率者" + cap + "から" + v + 'ダメージ">' +
+          (cap ? '<span class="ab" aria-hidden="true">' + cap + "</span>" : "") +
+          v + "</div>";
+      }
+      if (chips) html += '<div class="cmd-chip-row">' + chips + "</div>";
+    });
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
+  function update() {
+    var orders = turnOrders();
+    activePlayers().forEach(function (p) {
+      var tile = tileEls[p];
+      if (!tile) return;
+      var pl = state.players[p];
+
+      tile.querySelector(".life").textContent = pl.life;
+      tile.classList.toggle("defeated", isDefeated(p) && pl.grayout);
+      tile.classList.toggle("has-actions", pl.actions.length > 0);
+      tile.classList.toggle("has-poison", pl.showPoison);
+      // white frame stays only while the first-player reveal is up;
+      // tapping to dismiss the centre message removes it too
+      tile.classList.toggle("first",
+        state.first === p && !choosing && !!banner.dataset.visible);
+      tile.classList.toggle("first-reveal",
+        state.first === p && !choosing && !!banner.dataset.visible);
+      tile.classList.toggle("cmd-mode", cmdMode !== null);
+      tile.classList.toggle("cmd-receiver", cmdMode === p);
+
+      // turn-order numbers show only right after the first player is
+      // decided (while the banner is up), never as a permanent badge
+      var ob = tile.querySelector(".order-badge");
+      if (state.showDirection && orders[p] && banner.dataset.visible && !choosing) {
+        ob.textContent = orders[p];
+        ob.classList.toggle("first-order", p === state.first);
+        ob.classList.add("show");
+      } else {
+        ob.classList.remove("show");
+      }
+
+      var poison = tile.querySelector(".poison");
+      poison.classList.toggle("show", pl.showPoison);
+      poison.classList.toggle("lethal", pl.poison >= 10);
+      poison.querySelector(".pnum").textContent = pl.poison;
+
+      renderCmdChips(p, tile);
+
+      var sig = pl.actions.join(",");
+      if (actionSig[p] !== sig) {
+        actionSig[p] = sig;
+        var box = tile.querySelector(".actions");
+        box.innerHTML = "";
+        pl.actions.forEach(function (key) {
+          var def = ACTION_DEFS[key];
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "action-btn";
+          btn.setAttribute("aria-label", nameOf(p) + "：" + def.name + "（" + def.desc + "）");
+          btn.textContent = def.name;
+          btn.addEventListener("click", function () { runAction(p, key); });
+          box.appendChild(btn);
+        });
+      }
+    });
+    if (cmdMode !== null) renderCmdViews();
+    updateBanner();
+  }
+
+  var ARROW_CW = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
+  var ARROW_CCW = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>';
+
+  function updateBanner() {
+    if (state.first === null || choosing || !banner.dataset.visible) {
+      banner.classList.remove("show");
+      return;
+    }
+    var dirHtml = "";
+    if (state.showDirection && state.direction) {
+      var cw = state.direction === "cw";
+      dirHtml = '<span class="dir-arrow ' + (cw ? "cw" : "ccw") + '" aria-hidden="true">' +
+        (cw ? ARROW_CW : ARROW_CCW) + "</span>" +
+        "<span>" + (cw ? "時計回り" : "反時計回り") + "</span>";
+    }
+    banner.innerHTML = '<span class="banner-first">先手は' +
+      '<span class="dot" style="background:' + colorOf(state.first) + '"></span>' +
+      "プレイヤー</span>" + dirHtml;
+    banner.classList.add("show");
+  }
+  // The first-player reveal stays up until the screen is tapped.
+  // That tap only dismisses it (centre message, arrow, badges and the
+  // white frame all go together) and must not change life, fire an
+  // action button, or open the menu underneath.
+  function dismissFirstReveal() {
+    if (!banner.dataset.visible) return false;
+    delete banner.dataset.visible;
+    update();
+    return true;
+  }
+  var suppressNextClick = false;
+  var appEl = document.getElementById("app");
+  appEl.addEventListener("pointerdown", function (e) {
+    if (!banner.dataset.visible || choosing) return;
+    dismissFirstReveal();
+    suppressNextClick = true;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  ["pointerup", "pointercancel"].forEach(function (type) {
+    appEl.addEventListener(type, function () {
+      if (!suppressNextClick) return;
+      // let the click that follows this release be swallowed, then clear
+      setTimeout(function () { suppressNextClick = false; }, 0);
+    }, true);
+  });
+  appEl.addEventListener("click", function (e) {
+    if (!suppressNextClick) return;
+    suppressNextClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  banner.addEventListener("click", function () {
+    dismissFirstReveal();
+  });
+
+  /* ---------------- overlays ---------------- */
+
+  var menuOverlay = document.getElementById("menuOverlay");
+  var settingsOverlay = document.getElementById("settingsOverlay");
+  var menuSheet = document.getElementById("menuSheet");
+  var settingsSheet = document.getElementById("settingsSheet");
+  var historyOverlay = document.getElementById("historyOverlay");
+
+  function fitSheet(sheet, rot) {
+    sheetRot = rot;
+    if (rot === 0) {
+      sheet.style.width = "";
+      sheet.style.maxHeight = "";
+      sheet.style.transform = "";
+    } else {
+      sheet.style.width = Math.min(window.innerHeight * 0.94, 560) + "px";
+      sheet.style.maxHeight = Math.min(window.innerWidth * 0.96, window.innerHeight) + "px";
+      sheet.style.transform = "rotate(" + rot + "deg)";
+    }
+  }
+  function openOverlay(overlay) { overlay.classList.add("open"); }
+  function closeOverlay(overlay) {
+    overlay.classList.remove("open");
+    if (overlay === menuOverlay) stopDiceRoll();
+  }
+  [menuOverlay, settingsOverlay].forEach(function (ov) {
+    ov.addEventListener("pointerdown", function (e) {
+      if (e.target === ov) closeOverlay(ov);
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      if (historyOverlay.classList.contains("open")) { closeHistory(); return; }
+      closeOverlay(menuOverlay); closeOverlay(settingsOverlay);
+      if (cmdMode !== null) exitCommander();
+    }
+  });
+
+  function switchHtml(on, label, small, extra) {
+    return '<button type="button" class="switch' + (small ? " small" : "") + '"' + (extra || "") + ' role="switch" aria-checked="' + !!on + '" aria-label="' + label + '"></button>';
+  }
+
+  /* ----- global menu ----- */
+
+  var ICON_DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12,2.5 20,7 20,17 12,21.5 4,17 4,7"/><polygon points="12,7.5 16,15 8,15"/></svg>';
+  var ICON_RESTART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4.5h-4.5"/></svg>';
+  var ICON_UNDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.5 4.5 9.5l4 4"/><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3"/></svg>';
+  var ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+  var ICON_TIMER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5h4"/><path d="M12 5.5v2"/><circle cx="12" cy="14" r="7.5"/><path d="M12 10.5V14l2.5 1.8"/></svg>';
+  var ICON_CUBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.2" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="8.2" cy="15.8" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="15.8" r="1.5" fill="currentColor" stroke="none"/></svg>';
+  var ICON_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7"/></svg>';
+  var ICON_HISTORY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>';
+
+  function panelTop(title) {
+    return '<div class="sheet-top">' +
+      '<button type="button" class="back-btn" id="mBack" aria-label="戻る">' + ICON_BACK + "</button>" +
+      '<span class="panel-title">' + title + "</span>" +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="x-btn" id="mClose" aria-label="閉じる">' + ICON_X + "</button></div>";
+  }
+  function wirePanelTop() {
+    menuSheet.querySelector("#mClose").addEventListener("click", function () { closeOverlay(menuOverlay); });
+    menuSheet.querySelector("#mBack").addEventListener("click", function () { renderMenu("main"); });
+  }
+
+  function renderMenu(view) {
+    menuView = view || "main";
+    if (menuView === "timer") return renderTimerPanel();
+    if (menuView === "dice") return renderDicePanel();
+    restartArmed = false;
+    menuSheet.innerHTML =
+      '<div class="sheet-top"><span class="spacer"></span>' +
+        '<button type="button" class="x-btn" id="mClose" aria-label="閉じる">' + ICON_X + "</button></div>" +
+      '<div class="icon-actions">' +
+        '<button type="button" class="icon-action" id="mFirst">' + ICON_DICE +
+          "<span>初手決め</span></button>" +
+        '<button type="button" class="icon-action" id="mRestart">' + ICON_RESTART +
+          '<span class="ia-label">リスタート</span></button>' +
+        '<button type="button" class="icon-action' + (state.timerOn ? " active" : "") + '" id="mTimer">' + ICON_TIMER +
+          "<span>タイマー</span></button>" +
+        '<button type="button" class="icon-action" id="mDice">' + ICON_CUBE +
+          "<span>ダイス</span></button>" +
+        '<button type="button" class="icon-action" id="mHistory">' + ICON_HISTORY +
+          "<span>履歴</span></button>" +
+        '<button type="button" class="icon-action" id="mUndo"' + (undoStack.length ? "" : " disabled") + ">" + ICON_UNDO +
+          "<span>戻る</span></button>" +
+      "</div>" +
+      '<div class="row"><div class="grow"><div class="label">人数</div></div>' +
+        '<div class="seg" role="group" aria-label="人数">' +
+          '<button type="button" data-count="3" class="' + (state.count === 3 ? "on" : "") + '">3人</button>' +
+          '<button type="button" data-count="4" class="' + (state.count === 4 ? "on" : "") + '">4人</button>' +
+        "</div></div>" +
+      '<div class="row"><div class="grow"><div class="label">初期ライフ</div></div>' +
+        '<div class="stepper"><button type="button" id="mLifeMinus" aria-label="初期ライフを減らす">−</button>' +
+        '<div class="val" id="mLifeVal">' + state.startLife + "</div>" +
+        '<button type="button" id="mLifePlus" aria-label="初期ライフを増やす">+</button></div></div>' +
+      '<div class="row"><div class="grow"><div class="label">回り方向を表示</div>' +
+        '<div class="desc">初手決めのときに時計回り／反時計回りを表示</div></div>' +
+        switchHtml(state.showDirection, "回り方向を表示") + "</div>";
+
+    menuSheet.querySelector("#mClose").addEventListener("click", function () { closeOverlay(menuOverlay); });
+    menuSheet.querySelector("#mFirst").addEventListener("click", function () {
+      closeOverlay(menuOverlay);
+      decideFirst();
+    });
+    var restartBtn = menuSheet.querySelector("#mRestart");
+    restartBtn.addEventListener("click", function () {
+      if (!restartArmed) {
+        restartArmed = true;
+        restartBtn.classList.add("confirm");
+        restartBtn.querySelector(".ia-label").textContent = "本当に？";
+        setTimeout(function () {
+          if (restartArmed && menuView === "main" && menuOverlay.classList.contains("open")) renderMenu("main");
+        }, 3000);
+        return;
+      }
+      pushUndo();
+      restartGame();
+      closeOverlay(menuOverlay);
+    });
+    menuSheet.querySelector("#mTimer").addEventListener("click", function () { renderMenu("timer"); });
+    menuSheet.querySelector("#mDice").addEventListener("click", function () { renderMenu("dice"); });
+    menuSheet.querySelector("#mHistory").addEventListener("click", function () { openHistory(); });
+    menuSheet.querySelector("#mUndo").addEventListener("click", function () {
+      if (!undoStack.length) return;
+      cmdMode = null;
+      var prev = undoStack.pop();
+      var countChanged = prev.count !== state.count;
+      // undo is for the game, not the timer: keep its current setting
+      prev.timerOn = state.timerOn;
+      prev.timerMinutes = state.timerMinutes;
+      state = prev;
+      delete banner.dataset.visible;
+      save();
+      if (countChanged) buildBoard(); else update();
+      updateCenterBtn();
+      closeOverlay(menuOverlay);
+      vibrate(15);
+    });
+    menuSheet.querySelectorAll("[data-count]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var n = Number(btn.dataset.count);
+        if (n === state.count) return;
+        pushUndo();
+        state.count = n;
+        state.first = null;
+        state.direction = null;
+        delete banner.dataset.visible;
+        var seen = {};
+        (state.history || []).forEach(function (ev) {
+          ev.forEach(function (pair) { seen[pair[0]] = true; });
+        });
+        var missing = activePlayers().filter(function (pl) { return !seen[pl]; });
+        if (missing.length) {
+          recordLife(missing.map(function (pl) {
+            return [pl, state.players[pl].life];
+          }));
+        }
+        save();
+        buildBoard();
+        renderMenu("main");
+      });
+    });
+    function bumpStartLife(d) {
+      state.startLife = Math.min(999, Math.max(1, state.startLife + d));
+      menuSheet.querySelector("#mLifeVal").textContent = state.startLife;
+      save();
+    }
+    menuSheet.querySelector("#mLifeMinus").addEventListener("click", function () { bumpStartLife(-1); });
+    menuSheet.querySelector("#mLifePlus").addEventListener("click", function () { bumpStartLife(1); });
+    var dirSwitch = menuSheet.querySelector(".switch");
+    dirSwitch.addEventListener("click", function () {
+      state.showDirection = !state.showDirection;
+      dirSwitch.setAttribute("aria-checked", state.showDirection);
+      save(); update();
+    });
+  }
+
+  function renderTimerPanel() {
+    menuSheet.innerHTML =
+      panelTop("タイマー") +
+      '<div class="timer-big" id="tBig">' + fmtTime(timerRemainingMs) + "</div>" +
+      '<div class="row"><div class="grow"><div class="label">タイマー</div></div>' +
+        switchHtml(state.timerOn, "タイマー", false, ' id="tOn"') + "</div>" +
+      '<div class="row"><div class="grow"><div class="label">開始時間</div></div>' +
+        '<div class="stepper"><button type="button" id="tMinMinus" aria-label="開始時間を1分減らす">−</button>' +
+        '<div class="val" id="tMinVal">' + state.timerMinutes + "分</div>" +
+        '<button type="button" id="tMinPlus" aria-label="開始時間を1分増やす">+</button></div></div>' +
+      '<div class="panel-btns">' +
+        '<button type="button" class="pill-btn primary" id="tToggle">開始</button>' +
+        '<button type="button" class="pill-btn" id="tReset">リセット</button>' +
+      "</div>";
+    wirePanelTop();
+    var onSwitch = menuSheet.querySelector("#tOn");
+    onSwitch.addEventListener("click", function () {
+      setTimerOn(!state.timerOn);
+      onSwitch.setAttribute("aria-checked", state.timerOn);
+      vibrate(12);
+    });
+    function bumpMinutes(d) {
+      if (timerRunning) return;
+      state.timerMinutes = Math.min(999, Math.max(1, state.timerMinutes + d));
+      menuSheet.querySelector("#tMinVal").textContent = state.timerMinutes + "分";
+      resetTimer();
+      save();
+    }
+    menuSheet.querySelector("#tMinMinus").addEventListener("click", function () { bumpMinutes(-1); });
+    menuSheet.querySelector("#tMinPlus").addEventListener("click", function () { bumpMinutes(1); });
+    menuSheet.querySelector("#tToggle").addEventListener("click", function () {
+      if (timerRunning) pauseTimer(); else startTimer();
+      vibrate(12);
+    });
+    menuSheet.querySelector("#tReset").addEventListener("click", function () {
+      resetTimer();
+      vibrate(12);
+    });
+    updateCenterBtn();
+  }
+
+  // coin plus every die a (non-silver-border) card can make you roll
+  var DICE = [
+    { sides: 2, label: "D2" },
+    { sides: 4, label: "d4" },
+    { sides: 6, label: "d6" },
+    { sides: 8, label: "d8" },
+    { sides: 10, label: "d10" },
+    { sides: 12, label: "d12" },
+    { sides: 20, label: "d20" }
+  ];
+  var diceSides = null;
+  var diceIv = null;
+  function stopDiceRoll() {
+    if (diceIv) { clearInterval(diceIv); diceIv = null; }
+  }
+  function diceFace(sides) {
+    var v = 1 + Math.floor(Math.random() * sides);
+    return sides === 2 ? (v === 1 ? "表" : "裏") : String(v);
+  }
+  function rollDice(sides) {
+    stopDiceRoll();
+    diceSides = sides;
+    menuSheet.querySelectorAll("[data-dice]").forEach(function (btn) {
+      btn.classList.toggle("on", Number(btn.dataset.dice) === sides);
+    });
+    var labelEl = menuSheet.querySelector("#dLabel");
+    var valueEl = menuSheet.querySelector("#dValue");
+    var resultEl = menuSheet.querySelector(".dice-result");
+    var againBtn = menuSheet.querySelector("#dAgain");
+    if (!valueEl) return;
+    labelEl.textContent = sides === 2 ? "コイン" : "d" + sides;
+    againBtn.disabled = true;
+    if (resultEl) {
+      resultEl.classList.remove("settled");
+      resultEl.classList.add("rolling");
+      resultEl.setAttribute("aria-busy", "true");
+    }
+    var steps = 0;
+    diceIv = setInterval(function () {
+      valueEl.textContent = diceFace(sides);
+      vibrate(5);
+      steps++;
+      if (steps >= 9) {
+        stopDiceRoll();
+        valueEl.textContent = diceFace(sides);
+        if (resultEl) {
+          resultEl.classList.remove("rolling", "settled");
+          void resultEl.offsetWidth; // restart the flash even on a re-roll
+          resultEl.classList.add("settled");
+          resultEl.setAttribute("aria-busy", "false");
+        }
+        againBtn.disabled = false;
+        vibrate(35);
+      }
+    }, 70);
+  }
+  function renderDicePanel() {
+    stopDiceRoll();
+    menuSheet.innerHTML =
+      panelTop("ダイス") +
+      '<div class="dice-result" aria-live="polite">' +
+        '<div class="r-label" id="dLabel"></div>' +
+        '<div class="r-value" id="dValue">—</div>' +
+      "</div>" +
+      '<div class="dice-grid">' +
+        DICE.map(function (d) {
+          return '<button type="button" class="dice-btn" data-dice="' + d.sides + '"' +
+            ' aria-label="' + (d.sides === 2 ? "コインを振る" : "d" + d.sides + "を振る") + '">' +
+            d.label + "</button>";
+        }).join("") +
+      "</div>" +
+      '<div class="panel-btns">' +
+        '<button type="button" class="pill-btn primary" id="dAgain" disabled>もう一度振る</button>' +
+      "</div>";
+    wirePanelTop();
+    menuSheet.querySelectorAll("[data-dice]").forEach(function (btn) {
+      btn.addEventListener("click", function () { rollDice(Number(btn.dataset.dice)); });
+    });
+    menuSheet.querySelector("#dAgain").addEventListener("click", function () {
+      if (diceSides) rollDice(diceSides);
+    });
+  }
+  /* ----- life history ----- */
+
+  var ICON_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+
+  function renderHistory() {
+    var slots = SLOTS[state.count];
+    var cols = "repeat(" + slots.length + ", 1fr)";
+    var bg = slots.map(function (slot) {
+      return '<div class="hist-col-bg" style="--col:' + slot.color + '"></div>';
+    }).join("");
+    var events = Array.isArray(state.history) ? state.history : [];
+    var rows = events.map(function (ev, i) {
+      var byPlayer = {};
+      ev.forEach(function (pair) { byPlayer[pair[0]] = pair[1]; });
+      var cells = slots.map(function (slot) {
+        if (!(slot.player in byPlayer)) return '<div class="hist-cell"></div>';
+        return '<div class="hist-cell entry' + (i === events.length - 1 ? " latest" : "") +
+          '" style="--hist:' + slot.hist + '" role="img" aria-label="' +
+          nameOf(slot.player) + "のライフ " + byPlayer[slot.player] + '">' +
+          '<span class="hist-num" aria-hidden="true">' + byPlayer[slot.player] + "</span>" +
+          ICON_HEART + "</div>";
+      }).join("");
+      return '<div class="hist-row" style="grid-template-columns:' + cols + '">' + cells + "</div>";
+    }).join("");
+    document.getElementById("histBody").innerHTML =
+      '<div class="hist-bg" style="grid-template-columns:' + cols + '">' + bg + "</div>" +
+      '<div class="hist-rows">' + rows + "</div>";
+  }
+  function openHistory() {
+    renderHistory();
+    historyOverlay.classList.add("open");
+    // open already scrolled to the latest entry; scroll up for the past
+    var sc = document.getElementById("histScroll");
+    sc.scrollTop = sc.scrollHeight;
+    requestAnimationFrame(function () { sc.scrollTop = sc.scrollHeight; });
+  }
+  function closeHistory() {
+    historyOverlay.classList.remove("open");
+  }
+  document.getElementById("histBack").addEventListener("click", function () {
+    closeHistory(); // the menu is still open underneath
+  });
+  document.getElementById("histClose").addEventListener("click", function () {
+    closeHistory();
+    closeOverlay(menuOverlay);
+  });
+
+  function restartGame() {
+    cmdMode = null;
+    // a new game starts clean: every player's personal settings go
+    // back to their defaults — action buttons and poison indicator
+    // OFF (hidden), partner toggles OFF, defeat grayout ON
+    state.players = [freshPlayer(state.startLife), freshPlayer(state.startLife),
+                     freshPlayer(state.startLife), freshPlayer(state.startLife)];
+    state.history = initialHistory();
+    // the timer also goes back to OFF at its initial time. Undo does
+    // not restore it: the undo handler keeps the current timer
+    // setting, and the remaining time is not part of the snapshot.
+    state.timerOn = false;
+    resetTimer();
+    state.first = null;
+    state.direction = null;
+    delete banner.dataset.visible;
+    deltaAccum = {};
+    save();
+    update();
+    vibrate(30);
+  }
+
+  function decideFirst() {
+    if (choosing) return;
+    cmdMode = null;
+    pushUndo();
+    choosing = true;
+    delete banner.dataset.visible;
+    update();
+    var players = activePlayers();
+    var steps = 0;
+    var totalSteps = 11 + Math.floor(Math.random() * 5);
+    var current = Math.floor(Math.random() * players.length);
+    var iv = setInterval(function () {
+      players.forEach(function (p) { tileEls[p].classList.remove("choosing"); });
+      tileEls[players[current % players.length]].classList.add("choosing");
+      vibrate(6);
+      current++;
+      steps++;
+      if (steps >= totalSteps) {
+        clearInterval(iv);
+        players.forEach(function (p) { tileEls[p].classList.remove("choosing"); });
+        state.first = players[Math.floor(Math.random() * players.length)];
+        state.direction = Math.random() < 0.5 ? "cw" : "ccw";
+        choosing = false;
+        banner.dataset.visible = "1";
+        save();
+        update();
+        vibrate(60);
+        // no auto-hide: the reveal (centre message, rotating arrow,
+        // turn-order badges, white frame) stays until the screen is tapped
+      }
+    }, 95);
+  }
+
+  centerBtn.addEventListener("click", function () {
+    if (choosing) return;
+    if (dismissFirstReveal()) return;
+    renderMenu();
+    fitSheet(menuSheet, 0);
+    openOverlay(menuOverlay);
+  });
+
+  /* ----- personal settings ----- */
+
+  function openSettings(player) {
+    settingsPlayer = player;
+    renderSettings();
+    fitSheet(settingsSheet, slotOf(player).rot);
+    openOverlay(settingsOverlay);
+  }
+
+  function renderSettings() {
+    var p = settingsPlayer;
+    var pl = state.players[p];
+    var opts = ACTION_KEYS.map(function (key) {
+      var def = ACTION_DEFS[key];
+      var on = pl.actions.indexOf(key) >= 0;
+      var disabled = !on && pl.actions.length >= 2;
+      return '<button type="button" class="opt' + (on ? " on" : "") + '" data-action="' + key + '"' +
+        (disabled ? " disabled" : "") + ' aria-pressed="' + on + '"' +
+        ' aria-label="' + def.name + "（" + def.desc + '）">' +
+        '<span class="grow"><span class="label">' + def.name + "</span>" +
+        '<span class="desc" style="display:block">' + def.desc + "</span></span>" +
+        '<span class="check">✓</span></button>';
+    }).join("");
+
+    settingsSheet.innerHTML =
+      '<div class="sheet-top"><span class="dot" style="background:' + colorOf(p) + '"></span>' +
+        '<span class="sheet-title">表示設定</span>' +
+        '<span class="spacer"></span>' +
+        '<button type="button" class="x-btn" id="sClose" aria-label="閉じる">' + ICON_X + "</button></div>" +
+      "<h3>アクションボタン（最大2つまで）</h3>" +
+      '<div class="opt-grid">' + opts + "</div>" +
+      '<div class="row"><div class="grow"><div class="label">毒カウンターを表示</div></div>' +
+        switchHtml(pl.showPoison, "毒カウンターを表示") + "</div>" +
+      '<div class="row"><div class="grow"><div class="label">敗北時にグレーアウト</div></div>' +
+        switchHtml(pl.grayout, "敗北時にグレーアウト") + "</div>";
+
+    settingsSheet.querySelector("#sClose").addEventListener("click", function () { closeOverlay(settingsOverlay); });
+    settingsSheet.querySelectorAll("[data-action]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var key = btn.dataset.action;
+        var i = pl.actions.indexOf(key);
+        if (i >= 0) pl.actions.splice(i, 1);
+        else if (pl.actions.length < 2) pl.actions.push(key);
+        save(); update(); renderSettings();
+      });
+    });
+    var switches = settingsSheet.querySelectorAll(".switch");
+    switches[0].addEventListener("click", function () {
+      pl.showPoison = !pl.showPoison;
+      switches[0].setAttribute("aria-checked", pl.showPoison);
+      save(); update();
+    });
+    switches[1].addEventListener("click", function () {
+      pl.grayout = !pl.grayout;
+      switches[1].setAttribute("aria-checked", pl.grayout);
+      save(); update();
+    });
+  }
+
+  /* ----- commander damage (tiles switch to input view) ----- */
+
+  function enterCommander(player) {
+    cmdMode = player;
+    update();
+  }
+  function exitCommander() {
+    cmdMode = null;
+    update();
+  }
+
+  // The swiped player's tile shows the title + back button; every other
+  // tile becomes the input for damage received from that opponent's
+  // commander. Each tile keeps its seat orientation.
+  function renderCmdViews() {
+    var receiver = cmdMode;
+    var rp = state.players[receiver];
+    activePlayers().forEach(function (p) {
+      var view = tileEls[p] && tileEls[p].querySelector(".cmd-view");
+      if (!view) return;
+      if (p === receiver) {
+        view.innerHTML =
+          '<div class="cmd-title">統率者ダメージ</div>' +
+          '<div class="cmd-sub"><span class="dot" style="background:' + colorOf(receiver) + '"></span>' +
+            'プレイヤーのライフ<span class="life-val">' + rp.life + "</span></div>" +
+          '<button type="button" class="cmd-back">ゲームに戻る</button>';
+        view.querySelector(".cmd-back").addEventListener("click", function () {
+          vibrate(12);
+          exitCommander();
+        });
+        return;
+      }
+      var dmg = cmdDamage(receiver, p);
+      var partner = !!rp.partner[p];
+      function input(idx, cap) {
+        var v = dmg[idx] || 0;
+        return '<div class="cmd-input">' + (cap ? '<div class="cap">' + cap + "</div>" : "") +
+          '<button type="button" class="cmd-step" data-cmd-minus="' + idx + '" aria-label="' + nameOf(p) + "の統率者" + cap + "から受けたダメージを減らす\">−</button>" +
+          '<div class="cmd-num' + (v >= 21 ? " lethal" : "") + '">' + v + "</div>" +
+          '<button type="button" class="cmd-step" data-cmd-plus="' + idx + '" aria-label="' + nameOf(p) + "の統率者" + cap + "から受けたダメージを増やす\">+</button>" +
+          "</div>";
+      }
+      view.innerHTML =
+        '<div class="cmd-inputs' + (partner ? " partner" : "") + '">' +
+          (partner ? input(0, "A") + input(1, "B") : input(0, "")) +
+        "</div>" +
+        '<div class="partner-row">共闘' +
+          switchHtml(partner, nameOf(p) + "の共闘", true, ' data-partner="1"') +
+        "</div>";
+
+      view.querySelectorAll("[data-cmd-plus],[data-cmd-minus]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var isPlus = btn.dataset.cmdPlus !== undefined;
+          changeCmd(receiver, p, Number(isPlus ? btn.dataset.cmdPlus : btn.dataset.cmdMinus), isPlus ? 1 : -1);
+        });
+      });
+      view.querySelector("[data-partner]").addEventListener("click", function () {
+        togglePartner(receiver, p);
+      });
+    });
+  }
+
+  function changeCmd(receiver, opp, idx, d) {
+    var rp = state.players[receiver];
+    var cur = cmdDamage(receiver, opp).slice();
+    var next = Math.max(0, (cur[idx] || 0) + d);
+    if (next === (cur[idx] || 0)) return;
+    pushUndo();
+    var applied = next - (cur[idx] || 0);
+    cur[idx] = next;
+    rp.cmd[opp] = cur;
+    rp.life -= applied;
+    recordLife([[receiver, rp.life]]);
+    vibrate(10);
+    save(); update();
+  }
+
+  function togglePartner(receiver, opp) {
+    var rp = state.players[receiver];
+    if (rp.partner[opp]) {
+      var cur = cmdDamage(receiver, opp).slice();
+      if ((cur[1] || 0) > 0) {
+        pushUndo();
+        rp.life += cur[1];
+        recordLife([[receiver, rp.life]]);
+        cur[1] = 0;
+        rp.cmd[opp] = cur;
+      }
+      rp.partner[opp] = false;
+    } else {
+      rp.partner[opp] = true;
+    }
+    vibrate(10);
+    save(); update();
+  }
+
+  /* ---------------- misc ---------------- */
+
+  var wakeLock = null;
+  function requestWakeLock() {
+    try {
+      if (navigator.wakeLock && !wakeLock) {
+        navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLock = wl;
+          wl.addEventListener("release", function () { wakeLock = null; });
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  document.addEventListener("pointerdown", requestWakeLock, { once: true });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") requestWakeLock();
+  });
+
+  window.addEventListener("resize", function () {
+    fitFaces();
+    if (settingsOverlay.classList.contains("open")) fitSheet(settingsSheet, slotOf(settingsPlayer).rot);
+  });
+  document.addEventListener("contextmenu", function (e) {
+    if (e.target.closest("#grid")) e.preventDefault();
+  });
+
+  buildBoard();
+})();
+</script>
+</body>
+</html>
