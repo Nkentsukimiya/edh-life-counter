@@ -388,16 +388,24 @@
   #centerBtn.timer-running { background: #0b3b36; }
   #centerBtn.timer-done { background: #7f1d1d; }
 
+  /* Sits above the centre button, clear of the turn-order badges:
+     the badges nearest the centre (top-right tile in 4P, same tile
+     in 3P) are centred 48px above the board centre / divider and
+     are 34px tall, so their top edge is 65px above it. This banner
+     is 50px tall (34px arrow + 6px padding + 2px border, x2) and
+     centred 100px above, putting its bottom edge 75px above the
+     centre — a 10px gap, so no badge hides underneath it. Keep
+     the height and offset in step if either changes. */
   #banner {
     position: absolute;
     left: 50%; top: calc(50% + var(--safe-top) / 2);
-    transform: translate(-50%, calc(-50% - 86px));
+    transform: translate(-50%, calc(-50% - 100px));
     background: rgba(10,10,12,.94);
     color: #fff;
     border: 2px solid rgba(255,255,255,.55);
     border-radius: 999px;
-    padding: 8px 20px 8px 16px;
-    font-size: 17px;
+    padding: 6px 20px 6px 16px;
+    font-size: 16px;
     font-weight: 800;
     white-space: nowrap;
     display: none;
@@ -409,9 +417,9 @@
   #banner.count3 { top: calc(66.666% + var(--safe-top) / 3 + 1px); }
   #banner.show { display: flex; animation: bannerPop .35s ease; }
   @keyframes bannerPop {
-    0% { transform: translate(-50%, calc(-50% - 86px)) scale(.8); opacity: 0; }
-    60% { transform: translate(-50%, calc(-50% - 86px)) scale(1.06); opacity: 1; }
-    100% { transform: translate(-50%, calc(-50% - 86px)) scale(1); }
+    0% { transform: translate(-50%, calc(-50% - 100px)) scale(.8); opacity: 0; }
+    60% { transform: translate(-50%, calc(-50% - 100px)) scale(1.06); opacity: 1; }
+    100% { transform: translate(-50%, calc(-50% - 100px)) scale(1); }
   }
   #banner .dot {
     display: inline-block;
@@ -430,7 +438,7 @@
   #banner .dir-arrow {
     display: flex;
     flex: none;
-    width: 42px; height: 42px;
+    width: 34px; height: 34px;
   }
   #banner .dir-arrow svg { width: 100%; height: 100%; }
   #banner .dir-arrow.cw { animation: spinCw 1.6s linear infinite; }
@@ -1859,7 +1867,14 @@
     menuSheet.querySelector("#tMinMinus").addEventListener("click", function () { bumpMinutes(-1); });
     menuSheet.querySelector("#tMinPlus").addEventListener("click", function () { bumpMinutes(1); });
     menuSheet.querySelector("#tToggle").addEventListener("click", function () {
-      if (timerRunning) pauseTimer(); else startTimer();
+      if (timerRunning) {
+        pauseTimer();
+      } else {
+        // starting the timer goes straight back to the board; the
+        // countdown shows in the centre button from there
+        startTimer();
+        closeOverlay(menuOverlay);
+      }
       vibrate(12);
     });
     menuSheet.querySelector("#tReset").addEventListener("click", function () {
