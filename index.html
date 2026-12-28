@@ -783,11 +783,23 @@
   .cmd-step:active { background: rgba(0,0,0,.36); }
   .cmd-inputs.partner .cmd-step { width: 44px; height: 44px; font-size: 26px; }
   .partner-row {
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center; justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
     font-size: 14.5px; font-weight: 700;
   }
   .partner-row .switch { background: rgba(0,0,0,.28); }
   .partner-row .switch[aria-checked="true"] { background: #111; }
+  .toggle-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  /* owner's life, shown next to the lifelink toggle while it is on so
+     the heal is visible without leaving the commander-damage view */
+  .cmd-owner-life {
+    display: flex; align-items: center; gap: 3px;
+    font-size: 17px; font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .cmd-owner-life svg { width: 15px; height: 15px; fill: currentColor; }
 
   .cmd-title {
     font-size: 30px;
@@ -1017,7 +1029,11 @@
       showPoison: false,
       grayout: true,
       cmd: {},      // opponentIndex -> [damageA, damageB]
-      partner: {}   // opponentIndex -> bool
+      partner: {},  // opponentIndex -> bool
+      lifelink: [false, false], // own commanders A/B have lifelink
+      cmdHeal: {}   // opponentIndex -> [healedA, healedB]: life that
+                    // opponent gained from lifelink on damage dealt
+                    // to this player (so corrections reverse exactly)
     };
   }
   function defaultState() {
@@ -1081,6 +1097,8 @@
         fp.grayout = p.grayout !== false;
         fp.cmd = p.cmd && typeof p.cmd === "object" ? p.cmd : {};
         fp.partner = p.partner && typeof p.partner === "object" ? p.partner : {};
+        fp.lifelink = Array.isArray(p.lifelink) ? [!!p.lifelink[0], !!p.lifelink[1]] : [false, false];
+        fp.cmdHeal = p.cmdHeal && typeof p.cmdHeal === "object" ? p.cmdHeal : {};
         d.players[i] = fp;
       }
       d.history = [];
@@ -2017,7 +2035,7 @@
     cmdMode = null;
     // a new game starts clean: every player's personal settings go
     // back to their defaults — action buttons and poison indicator
-    // OFF (hidden), partner toggles OFF, defeat grayout ON
+    // OFF (hidden), partner and lifelink toggles OFF, defeat grayout ON
     state.players = [freshPlayer(state.startLife), freshPlayer(state.startLife),
                      freshPlayer(state.startLife), freshPlayer(state.startLife)];
     state.history = initialHistory();
@@ -2177,12 +2195,31 @@
           '<button type="button" class="cmd-step" data-cmd-plus="' + idx + '" aria-label="' + nameOf(p) + "の統率者" + cap + "から受けたダメージを増やす\">+</button>" +
           "</div>";
       }
+      // lifelink belongs to the commander, so it is stored on the
+      // owner (this tile's player) and applies whoever receives the
+      // damage; partner commanders toggle separately as A/B
+      var lifelink = state.players[p].lifelink || [false, false];
+      function lifelinkItem(idx, cap) {
+        return '<span class="toggle-item">絆魂' + cap +
+          switchHtml(!!lifelink[idx], nameOf(p) + "の統率者" + cap + "は絆魂", true,
+            ' data-lifelink="' + idx + '"') +
+          "</span>";
+      }
+      var anyLifelink = !!lifelink[0] || (partner && !!lifelink[1]);
       view.innerHTML =
         '<div class="cmd-inputs' + (partner ? " partner" : "") + '">' +
           (partner ? input(0, "A") + input(1, "B") : input(0, "")) +
         "</div>" +
-        '<div class="partner-row">共闘' +
-          switchHtml(partner, nameOf(p) + "の共闘", true, ' data-partner="1"') +
+        '<div class="partner-row">' +
+          '<span class="toggle-item">共闘' +
+            switchHtml(partner, nameOf(p) + "の共闘", true, ' data-partner="1"') +
+          "</span>" +
+          (partner ? lifelinkItem(0, "A") + lifelinkItem(1, "B") : lifelinkItem(0, "")) +
+          (anyLifelink
+            ? '<span class="cmd-owner-life" role="img" aria-label="' + nameOf(p) +
+              "のライフ " + state.players[p].life + '">' +
+              ICON_HEART + state.players[p].life + "</span>"
+            : "") +
         "</div>";
 
       view.querySelectorAll("[data-cmd-plus],[data-cmd-minus]").forEach(function (btn) {
@@ -2194,7 +2231,30 @@
       view.querySelector("[data-partner]").addEventListener("click", function () {
         togglePartner(receiver, p);
       });
+      view.querySelectorAll("[data-lifelink]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          toggleLifelink(p, Number(btn.dataset.lifelink));
+        });
+      });
     });
+  }
+
+  function lifelinkOf(owner, idx) {
+    var ll = state.players[owner].lifelink;
+    return !!(ll && ll[idx]);
+  }
+
+  // Toggling lifelink only affects damage entered from now on; it
+  // does not retroactively heal for damage already recorded (the
+  // commander may have gained lifelink mid-game). The heal always
+  // goes to the commander's owner, even if control has moved —
+  // that case is corrected by hand.
+  function toggleLifelink(owner, idx) {
+    var op = state.players[owner];
+    if (!Array.isArray(op.lifelink)) op.lifelink = [false, false];
+    op.lifelink[idx] = !op.lifelink[idx];
+    vibrate(10);
+    save(); update();
   }
 
   function changeCmd(receiver, opp, idx, d) {
@@ -2207,7 +2267,29 @@
     cur[idx] = next;
     rp.cmd[opp] = cur;
     rp.life -= applied;
-    recordLife([[receiver, rp.life]]);
+    var changes = [[receiver, rp.life]];
+    // lifelink: the owner gains life equal to the damage dealt.
+    // Corrections (applied < 0) reverse only life actually gained
+    // from this commander against this receiver, tracked in cmdHeal,
+    // so fixing pre-lifelink damage never takes life away.
+    if (!rp.cmdHeal || typeof rp.cmdHeal !== "object") rp.cmdHeal = {};
+    var heal = Array.isArray(rp.cmdHeal[opp]) ? rp.cmdHeal[opp].slice() : [0, 0];
+    var ownerDelta = 0;
+    if (applied > 0 && lifelinkOf(opp, idx)) {
+      ownerDelta = applied;
+      heal[idx] = (heal[idx] || 0) + applied;
+    } else if (applied < 0 && (heal[idx] || 0) > 0) {
+      ownerDelta = -Math.min(-applied, heal[idx]);
+      heal[idx] += ownerDelta;
+    }
+    if (ownerDelta !== 0) {
+      rp.cmdHeal[opp] = heal;
+      state.players[opp].life += ownerDelta;
+      changes.push([opp, state.players[opp].life]);
+      showDelta(opp, ownerDelta);
+    }
+    showDelta(receiver, -applied);
+    recordLife(changes);
     vibrate(10);
     save(); update();
   }
@@ -2219,7 +2301,19 @@
       if ((cur[1] || 0) > 0) {
         pushUndo();
         rp.life += cur[1];
-        recordLife([[receiver, rp.life]]);
+        var changes = [[receiver, rp.life]];
+        // the B damage is being undone, so any lifelink life the
+        // owner gained from it goes back too
+        var heal = rp.cmdHeal && Array.isArray(rp.cmdHeal[opp]) ? rp.cmdHeal[opp].slice() : [0, 0];
+        if ((heal[1] || 0) > 0) {
+          state.players[opp].life -= heal[1];
+          changes.push([opp, state.players[opp].life]);
+          showDelta(opp, -heal[1]);
+          heal[1] = 0;
+          rp.cmdHeal[opp] = heal;
+        }
+        showDelta(receiver, cur[1]);
+        recordLife(changes);
         cur[1] = 0;
         rp.cmd[opp] = cur;
       }
