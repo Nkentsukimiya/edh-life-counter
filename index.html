@@ -1514,17 +1514,16 @@
     line-height: 1.5;
   }
 
-  /* dungeon tracker: one row of dungeon tabs, then the English
-     dungeon card (Scryfall scan) as the board, with a Japanese
-     plate over each room at the room's own position on the card.
-     The plates are nearly opaque and fill the room interior, so
-     the English text is covered; they stop short of the walls,
-     so the small ▽ in each wall gap stays visible and the
-     connections read off the card itself. A room someone is in
-     gets a frame in their colour (a conic marble of every
-     occupant's colour when several share the room); the tabs
-     keep the same frame treatment for the dungeon as a whole,
-     and the one on display is marked by a white outline. */
+  /* dungeon tracker: one row of dungeon tabs, then the board —
+     a CSS stone-wall texture (no card image) with one opaque
+     black box per room laid out in the dungeon's own levels and
+     branches, and a white ▽ drawn in the gap between each pair
+     of connected rooms so the routes read at a glance. A room
+     someone is in gets a frame in their colour (a conic marble
+     of every occupant's colour when several share the room);
+     the tabs keep the same frame treatment for the dungeon as
+     a whole, and the one on display is marked by a white
+     outline. */
   .dg-select {
     display: flex;
     gap: 6px;
@@ -1562,8 +1561,8 @@
   .dg-thumb.selected .dg-thumb-frame { box-shadow: 0 0 0 2px #fff; }
   .dg-thumb:active { transform: scale(.97); }
 
-  /* the card wants every pixel it can get, and the whole view
-     (tabs + card + tray) must fit one screen with no scrolling,
+  /* the board wants every pixel it can get, and the whole view
+     (tabs + board + tray) must fit one screen with no scrolling,
      even for the seven-level Mad Mage: the board width is capped
      by the height left under the EX header and the tab row */
   #exDungeon { padding: 10px 6px 10px; margin: 0 -8px; }
@@ -1581,21 +1580,37 @@
       calc((100dvh - 205px - var(--safe-top)) * 0.7176));
     aspect-ratio: 488 / 680;
     border-radius: 14px;
-    background: #26272f;
+    border: 1px solid rgba(214, 196, 164, .28);
+    /* stone wall / flagstones, drawn in CSS/SVG so the page
+       stays a single file: offset brick courses under a warm
+       glow from the top like torchlight, and a dark vignette */
+    background-color: #2b2620;
+    background-image:
+      radial-gradient(ellipse 120% 55% at 50% -5%,
+        rgba(255, 186, 92, .20), rgba(255, 186, 92, 0) 60%),
+      radial-gradient(ellipse 105% 90% at 50% 48%,
+        rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .55) 100%),
+      url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27116%27%20height%3D%2768%27%20viewBox%3D%270%200%20116%2068%27%3E%3Crect%20width%3D%27116%27%20height%3D%2768%27%20fill%3D%27%2314100c%27%2F%3E%3Cg%20stroke%3D%27%23120e0a%27%20stroke-width%3D%273%27%3E%3Crect%20x%3D%271.5%27%20y%3D%271.5%27%20width%3D%2755%27%20height%3D%2731%27%20rx%3D%273%27%20fill%3D%27%233a332a%27%2F%3E%3Crect%20x%3D%2759.5%27%20y%3D%271.5%27%20width%3D%2755%27%20height%3D%2731%27%20rx%3D%273%27%20fill%3D%27%23332c23%27%2F%3E%3Crect%20x%3D%27-27.5%27%20y%3D%2735.5%27%20width%3D%2755%27%20height%3D%2731%27%20rx%3D%273%27%20fill%3D%27%23372f26%27%2F%3E%3Crect%20x%3D%2730.5%27%20y%3D%2735.5%27%20width%3D%2755%27%20height%3D%2731%27%20rx%3D%273%27%20fill%3D%27%232f2920%27%2F%3E%3Crect%20x%3D%2788.5%27%20y%3D%2735.5%27%20width%3D%2755%27%20height%3D%2731%27%20rx%3D%273%27%20fill%3D%27%233d352b%27%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%27%23000%27%20opacity%3D%27.20%27%3E%3Ccircle%20cx%3D%2718%27%20cy%3D%2712%27%20r%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%2774%27%20cy%3D%2724%27%20r%3D%271.7%27%2F%3E%3Ccircle%20cx%3D%27102%27%20cy%3D%279%27%20r%3D%272.6%27%2F%3E%3Ccircle%20cx%3D%2746%27%20cy%3D%2752%27%20r%3D%272%27%2F%3E%3Ccircle%20cx%3D%2792%27%20cy%3D%2758%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%278%27%20cy%3D%2744%27%20r%3D%271.8%27%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%27%23ffe9c4%27%20opacity%3D%27.07%27%3E%3Ccircle%20cx%3D%2738%27%20cy%3D%2720%27%20r%3D%272.4%27%2F%3E%3Ccircle%20cx%3D%2788%27%20cy%3D%2716%27%20r%3D%271.8%27%2F%3E%3Ccircle%20cx%3D%2762%27%20cy%3D%2746%27%20r%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%2720%27%20cy%3D%2760%27%20r%3D%271.6%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+    background-size: 100% 100%, 100% 100%, 96px 56px;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .45),
+      inset 0 0 64px rgba(0, 0, 0, .75);
     container-type: inline-size;
   }
-  .dg-card-img {
+  /* connection marker: a white ▽ sitting in the gap between two
+     connected rooms, offset toward each room's centre so a
+     branch or merge reads without any connecting line */
+  .dg-link {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: 14px;
-    display: block;
+    transform: translate(-50%, -50%);
+    width: clamp(15px, 4.8cqw, 21px);
+    z-index: 2;
+    pointer-events: none;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .9));
   }
-  /* one Japanese plate per room, positioned over the room on
-     the card (left/top/width/height in % of the card, set from
-     the room data). The outer element is the occupant frame;
-     the inner is the nearly opaque plate itself */
+  .dg-link svg { display: block; width: 100%; height: auto; }
+  /* one black box per room (left/top/width/height in % of the
+     board, set from the room data). The outer element is the
+     occupant frame; the inner is the opaque box itself */
   .dg-room {
     position: absolute;
     padding: 3px;
@@ -1606,7 +1621,7 @@
   .dg-room-in {
     position: relative;
     height: 100%;
-    background: rgba(12,12,17,.97);
+    background: #050506;
     border-radius: 8px;
     padding: 2px 5px;
     display: flex;
@@ -1638,7 +1653,7 @@
   .dg-room.inline .dg-room-name { white-space: nowrap; }
   /* while a piece is dragged over a room, show it will land there */
   .dg-room.drop-ok { box-shadow: 0 0 0 3px #2dd4bf; z-index: 2; }
-  /* pieces sit on the plate's right edge, clear of the centred
+  /* pieces sit on the box's right edge, clear of the centred
      room name */
   .dg-room-pieces {
     position: absolute;
@@ -1650,7 +1665,7 @@
     z-index: 3;
   }
 
-  /* piece tray beside the card: each player's home slot. A piece
+  /* piece tray beside the board: each player's home slot. A piece
      sits here while its player is not in the displayed dungeon
      (not entered yet, or in another dungeon — the caption says
      which); dragging it onto a room moves them there, and
@@ -1870,65 +1885,68 @@
   var SEAT_ORDER = { 4: [0, 1, 3, 2], 3: [0, 1, 2] };
 
   // The four dungeons (the three from AFR plus the Undercity).
-  // The board is the English card scan from Scryfall (referenced
-  // by URL, like the sticker sheets, so the page stays a single
-  // file), with a Japanese plate over each room. r is the
-  // plate's [left, top, width, height] in % of the card image,
-  // hand-matched to the room's interior on the scan: wide enough
-  // to cover the English text, stopping short of the walls so
-  // the ▽ in each wall gap stays visible. inline puts the name
-  // and effect on one line (wide, low rooms). levels only
-  // remains to migrate pieces saved before rooms existed.
+  // The board is drawn, not scanned: a stone-wall texture with
+  // one black box per room. r is the box's [left, top, width,
+  // height] in % of the board, following each dungeon's real
+  // layout (seven levels for the Mad Mage, the narrow Arena in
+  // the middle of the Undercity, the tall Oubliette in the
+  // Tomb). links are the room-to-room connections; a white ▽
+  // is drawn in the gap between each linked pair. inline puts
+  // the name and effect on one line (wide, low rooms). levels
+  // only remains to migrate pieces saved before rooms existed.
   var DUNGEONS = [
     { id: "madmage", name: "狂える魔導士の迷宮", tab: "狂える魔導士の迷宮", short: "迷宮",
-      img: "https://cards.scryfall.io/normal/front/6/f/6f509dbe-6ec7-4438-ab36-e20be46c9922.jpg?1789711206",
       rooms: [
-        { n: "大口の門", t: "1点ライフを得る", r: [10, 14.2, 80, 5.6], inline: true },
-        { n: "ダンジョン階層", t: "占術1", r: [10, 22.7, 80, 5.1], inline: true },
-        { n: "ゴブリンのバザール", t: "宝物1つ", r: [9.6, 30.6, 38.2, 13.2] },
-        { n: "ねじれ洞窟", t: "対象は次ターンまで攻撃できない", r: [52.2, 30.6, 38.2, 13.2] },
-        { n: "失われた階層", t: "占術2", r: [10, 46.3, 80, 5.5], inline: true },
-        { n: "ルーンストーンの洞窟", t: "2枚追放・プレイ可", r: [9.6, 54.4, 38.2, 13.4] },
-        { n: "ミュラルの墓地", t: "黒1/1スケルトン2体", r: [52.2, 54.4, 38.2, 13.4] },
-        { n: "地底鉱山", t: "占術3", r: [10, 70.3, 80, 5.4], inline: true },
-        { n: "狂える魔導士の住処", t: "3枚引き、1枚を無料で唱えてよい", r: [10, 78, 80, 10] }
+        { n: "大口の門", t: "1点ライフを得る", r: [4, 1.2, 92, 10.5], inline: true },
+        { n: "ダンジョン階層", t: "占術1", r: [4, 14.9, 92, 10.5], inline: true },
+        { n: "ゴブリンのバザール", t: "宝物1つ", r: [4, 28.6, 45, 12.5] },
+        { n: "ねじれ洞窟", t: "対象は次ターンまで攻撃できない", r: [51, 28.6, 45, 12.5] },
+        { n: "失われた階層", t: "占術2", r: [4, 44.3, 92, 10.5], inline: true },
+        { n: "ルーンストーンの洞窟", t: "2枚追放・プレイ可", r: [4, 58, 45, 12.5] },
+        { n: "ミュラルの墓地", t: "黒1/1スケルトン2体", r: [51, 58, 45, 12.5] },
+        { n: "地底鉱山", t: "占術3", r: [4, 73.7, 92, 10.5], inline: true },
+        { n: "狂える魔導士の住処", t: "3枚引き、1枚を無料で唱えてよい", r: [4, 87.4, 92, 11.5] }
       ],
+      links: [[0, 1], [1, 2], [1, 3], [2, 4], [3, 4], [4, 5], [4, 6],
+              [5, 7], [6, 7], [7, 8]],
       levels: [[0], [1], [2, 3], [4], [5, 6], [7], [8]] },
     { id: "phandelver", name: "ファンダルヴァーの失われた鉱山", tab: "失われた鉱山", short: "鉱山",
-      img: "https://cards.scryfall.io/normal/front/5/9/59b11ff8-f118-4978-87dd-509dc0c8c932.jpg?1783926340",
       rooms: [
-        { n: "洞窟の入り口", t: "占術1", r: [10, 14.3, 80, 13.4] },
-        { n: "ゴブリンの住処", t: "赤1/1ゴブリン1体", r: [9.4, 30.4, 39.4, 16.8] },
-        { n: "鉱山のトンネル", t: "宝物1つ", r: [51.4, 30.4, 39, 16.8] },
-        { n: "保管庫", t: "+1/+1カウンター1個", r: [9.4, 49.7, 23, 21.5] },
-        { n: "暗黒の泉", t: "各対戦相手1点失い自分1点得る", r: [35.8, 49.7, 28.4, 21.5] },
-        { n: "キノコの洞窟", t: "対象−4/−0", r: [67.6, 49.7, 22.8, 21.5] },
-        { n: "ドゥマトーインの寺院", t: "1枚引く", r: [10, 73.4, 80, 13.5] }
+        { n: "洞窟の入り口", t: "占術1", r: [4, 1, 92, 20] },
+        { n: "ゴブリンの住処", t: "赤1/1ゴブリン1体", r: [4, 25, 45, 22] },
+        { n: "鉱山のトンネル", t: "宝物1つ", r: [51, 25, 45, 22] },
+        { n: "保管庫", t: "+1/+1カウンター1個", r: [4, 51, 29, 24] },
+        { n: "暗黒の泉", t: "各対戦相手1点失い自分1点得る", r: [35.5, 51, 29, 24] },
+        { n: "キノコの洞窟", t: "対象−4/−0", r: [67, 51, 29, 24] },
+        { n: "ドゥマトーインの寺院", t: "1枚引く", r: [4, 79, 92, 20] }
       ],
+      links: [[0, 1], [0, 2], [1, 3], [1, 4], [2, 4], [2, 5],
+              [3, 6], [4, 6], [5, 6]],
       levels: [[0], [1, 2], [3, 4, 5], [6]] },
     { id: "tomb", name: "破滅の神殿", tab: "破滅の神殿", short: "神殿",
-      img: "https://cards.scryfall.io/normal/front/7/0/70b284bd-7a8f-4b60-8238-f746bdc5b236.jpg?1783926339",
       rooms: [
-        { n: "罠のある入り口", t: "各プレイヤー1点失う", r: [10, 14.3, 80, 13.4] },
-        { n: "恐怖のヴェール", t: "各プレイヤー捨てなければ2点失う", r: [10, 30.2, 38.5, 17] },
-        { n: "落砂の監房", t: "各プレイヤー生け贄に捧げなければ2点失う", r: [10, 49.7, 38.5, 18] },
-        { n: "土牢", t: "1枚捨てクリーチャー・アーティファクト・土地を生け贄", r: [51.4, 30.2, 39, 37.5] },
-        { n: "死神の揺り篭", t: "アトロパル（黒4/4接死）生成", r: [10, 70.2, 80, 16.7] }
+        { n: "罠のある入り口", t: "各プレイヤー1点失う", r: [4, 1, 92, 18] },
+        { n: "恐怖のヴェール", t: "各プレイヤー捨てなければ2点失う", r: [4, 23, 45, 24] },
+        { n: "落砂の監房", t: "各プレイヤー生け贄に捧げなければ2点失う", r: [4, 51, 45, 24] },
+        { n: "土牢", t: "1枚捨てクリーチャー・アーティファクト・土地を生け贄", r: [51, 23, 45, 52] },
+        { n: "死神の揺り篭", t: "アトロパル（黒4/4接死）生成", r: [4, 79, 92, 20] }
       ],
+      links: [[0, 1], [0, 3], [1, 2], [2, 4], [3, 4]],
       levels: [[0], [1, 3], [2, null], [4]] },
     { id: "undercity", name: "地下街", tab: "地下街", short: "地下街",
-      img: "https://cards.scryfall.io/normal/front/2/c/2c65185b-6cf0-451d-985e-56aa45d9a57d.jpg?1788840929",
       rooms: [
-        { n: "秘密の入り口", t: "基本土地サーチ", r: [10, 19.3, 80, 9.9] },
-        { n: "鍛冶場", t: "+1/+1カウンター2個", r: [10, 31.9, 38.5, 8.6] },
-        { n: "失われた井戸", t: "占術2", r: [52, 31.9, 38, 8.6] },
-        { n: "罠だ！", t: "対象プレイヤー5点失う", r: [10, 42.9, 27.5, 14.3] },
-        { n: "闘技場", t: "対象を使嗾", r: [41.3, 42.9, 17.4, 14.3] },
-        { n: "隠し部屋", t: "宝物1つ", r: [62.8, 42.9, 27.2, 14.3] },
-        { n: "書庫", t: "1枚引く", r: [10, 59.9, 38.5, 11.3] },
-        { n: "地下墓地", t: "黒4/1威迫スケルトン1体", r: [52, 59.9, 38, 11.3] },
-        { n: "死せる三者の玉座", t: "トップ10枚公開しクリーチャー1枚を+1/+1×3・呪禁で出す", r: [10, 73.9, 80, 16.9] }
+        { n: "秘密の入り口", t: "基本土地サーチ", r: [4, 2, 92, 15] },
+        { n: "鍛冶場", t: "+1/+1カウンター2個", r: [4, 20.5, 45, 15] },
+        { n: "失われた井戸", t: "占術2", r: [51, 20.5, 45, 15] },
+        { n: "罠だ！", t: "対象プレイヤー5点失う", r: [4, 39, 31, 18] },
+        { n: "闘技場", t: "対象を使嗾", r: [37, 39, 26, 18] },
+        { n: "隠し部屋", t: "宝物1つ", r: [65, 39, 31, 18] },
+        { n: "書庫", t: "1枚引く", r: [4, 60.5, 45, 15] },
+        { n: "地下墓地", t: "黒4/1威迫スケルトン1体", r: [51, 60.5, 45, 15] },
+        { n: "死せる三者の玉座", t: "トップ10枚公開しクリーチャー1枚を+1/+1×3・呪禁で出す", r: [4, 79, 92, 19] }
       ],
+      links: [[0, 1], [0, 2], [1, 3], [1, 4], [2, 4], [2, 5],
+              [3, 6], [4, 6], [4, 7], [5, 7], [6, 8], [7, 8]],
       levels: [[0], [1, 2], [3, 4, 5], [6, 7], [8]] }
   ];
   var DUNGEON_IDS = DUNGEONS.map(function (d) { return d.id; });
@@ -1938,7 +1956,7 @@
       life: startLife,
       poison: 0,
       actions: [],
-      showTax: true,
+      showTax: false, // commander-tax badge hidden unless turned on
       showPoison: false,
       grayout: true,
       cmd: {},      // opponentIndex -> [damageA, damageB]
@@ -1959,6 +1977,9 @@
       dirOnApplied: true,
       timerOn: false,
       timerMinutes: 60,
+      // set once the commander-tax display has been defaulted
+      // OFF (see load); after that the player's toggle sticks
+      taxOffApplied: true,
       first: null,
       direction: null, // 'cw' | 'ccw'
       // dungeon tracker: which dungeon is on display, and each
@@ -1995,7 +2016,6 @@
   var exView = "list"; // 'list' | 'sticker' | 'random' | 'dungeon'
   var stickerDrawn = null; // array of 3 deck entries, or null before the first draw
   var stickerPreloaded = false;
-  var dungeonPreloaded = false;
   // random player: rpSource is the player doing the choosing (the
   // result comes from everyone else), unless rpAll includes them
   var rpSource = null;
@@ -2035,7 +2055,7 @@
               d.dungeon.pieces[di] = { d: pc.d, room: pc.room };
             } else if (typeof pc.x === "number" && typeof pc.y === "number") {
               // pieces saved before rooms existed sat at an x/y %
-              // across the card image: land them in the room of
+              // across the board: land them in the room of
               // the level that height falls in, nearest their x
               var lv = Math.min(dg.levels.length - 1,
                 Math.max(0, Math.floor(pc.y / 100 * dg.levels.length)));
@@ -2054,7 +2074,9 @@
         fp.life = typeof p.life === "number" ? p.life : fp.life;
         fp.poison = typeof p.poison === "number" ? p.poison : 0;
         fp.actions = Array.isArray(p.actions) ? p.actions.filter(function (a) { return ACTION_DEFS[a]; }).slice(0, 2) : [];
-        fp.showTax = p.showTax !== false;
+        // the tax badge defaults OFF: states saved before that
+        // change get switched off once, then the toggle sticks
+        fp.showTax = s.taxOffApplied === true && p.showTax === true;
         fp.showPoison = !!p.showPoison;
         fp.grayout = p.grayout !== false;
         fp.cmd = p.cmd && typeof p.cmd === "object" ? p.cmd : {};
@@ -2609,7 +2631,7 @@
       }
 
       var taxBadge = tile.querySelector(".tax-badge");
-      taxBadge.classList.toggle("hide", pl.showTax === false);
+      taxBadge.classList.toggle("hide", pl.showTax !== true);
       taxBadge.classList.toggle("on", (pl.tax || 0) > 0);
       taxBadge.querySelector(".tax-num").textContent = pl.tax || 0;
       taxBadge.setAttribute("aria-label",
@@ -3349,17 +3371,7 @@
       });
     }
     if (view === "random") renderRandomPlayer();
-    if (view === "dungeon") {
-      if (!dungeonPreloaded) {
-        // warm the cache so switching dungeons does not flash
-        dungeonPreloaded = true;
-        DUNGEONS.forEach(function (d) {
-          var img = new Image();
-          img.src = d.img;
-        });
-      }
-      renderDungeon();
-    }
+    if (view === "dungeon") renderDungeon();
     var panel = exOverlay.querySelector(".ex-panel");
     if (panel) panel.scrollTop = 0;
   }
@@ -3607,12 +3619,24 @@
       });
     });
 
-    // the English card as the board, one Japanese plate per room
-    // at the room's position on the card
+    // one black box per room on the stone texture, plus a white
+    // ▽ in the gap between each pair of connected rooms: its x
+    // sits midway between the two rooms' centres and its y
+    // midway between the upper room's bottom and the lower
+    // room's top, so branches and merges read without lines
     var boardEl = document.getElementById("dgBoard");
     boardEl.innerHTML =
-      '<img class="dg-card-img" src="' + current.img +
-        '" alt="' + current.name + '" />' +
+      current.links.map(function (link) {
+        var a = current.rooms[link[0]].r;
+        var b = current.rooms[link[1]].r;
+        var x = (a[0] + a[2] / 2 + b[0] + b[2] / 2) / 2;
+        var y = (a[1] + a[3] + b[1]) / 2;
+        return '<span class="dg-link" aria-hidden="true" style="left:' +
+          x + "%;top:" + y + '%">' +
+          '<svg viewBox="0 0 20 16" fill="none" stroke="#fff" ' +
+          'stroke-width="2.6" stroke-linejoin="round">' +
+          '<path d="M2.5 2.5h15L10 13.5z"/></svg></span>';
+      }).join("") +
       current.rooms.map(function (room, ri) {
         var occ = roomOccupants(view, ri);
         return '<div class="dg-room' + (room.inline ? " inline" : "") +
@@ -3632,7 +3656,7 @@
         "</div>";
       }).join("");
 
-    // tray beside the card: a piece waits here whenever its
+    // tray beside the board: a piece waits here whenever its
     // player is not in the displayed dungeon, so it can always
     // be dragged in — including straight out of another dungeon
     var trayEl = document.getElementById("dgTray");
@@ -3652,10 +3676,10 @@
     });
   }
 
-  // The room under a point, or null off every room. Plates stop
-  // short of the walls so the card's ▽ stays visible, so the
-  // hit area reaches a few px past the plate edge — dropping in
-  // the wall margin still counts as that room
+  // The room under a point, or null off every room. The hit
+  // area reaches a few px past the box edge, so dropping in
+  // the gap between rooms (where the ▽ sits) still counts as
+  // the nearest room
   function roomAtPoint(x, y) {
     var rooms = document.querySelectorAll("#dgBoard [data-dg-room]");
     var pad = 7;
@@ -3754,7 +3778,7 @@
     // OFF (hidden), partner and lifelink toggles OFF, commander tax
     // back to 0, defeat grayout ON. The commander-tax display
     // toggle is the exception: it survives the restart
-    var keepShowTax = state.players.map(function (pl) { return pl.showTax !== false; });
+    var keepShowTax = state.players.map(function (pl) { return pl.showTax === true; });
     state.players = [freshPlayer(state.startLife), freshPlayer(state.startLife),
                      freshPlayer(state.startLife), freshPlayer(state.startLife)];
     state.players.forEach(function (pl, i) { pl.showTax = keepShowTax[i]; });
@@ -3846,7 +3870,7 @@
       "<h3>アクションボタン（最大2つまで）</h3>" +
       '<div class="opt-grid">' + opts + "</div>" +
       '<div class="row"><div class="grow"><div class="label">統率者税を表示</div></div>' +
-        switchHtml(pl.showTax !== false, "統率者税を表示") + "</div>" +
+        switchHtml(pl.showTax === true, "統率者税を表示") + "</div>" +
       '<div class="row"><div class="grow"><div class="label">毒カウンターを表示</div></div>' +
         switchHtml(pl.showPoison, "毒カウンターを表示") + "</div>" +
       '<div class="row"><div class="grow"><div class="label">敗北時にグレーアウト</div></div>' +
@@ -3864,7 +3888,7 @@
     });
     var switches = settingsSheet.querySelectorAll(".switch");
     switches[0].addEventListener("click", function () {
-      pl.showTax = pl.showTax === false;
+      pl.showTax = pl.showTax !== true;
       switches[0].setAttribute("aria-checked", pl.showTax);
       save(); update();
     });
