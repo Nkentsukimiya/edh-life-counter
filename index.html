@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="EDHライフカウンター" />
-<meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、統率者税、毒、マナ／ストーム、先手決め、EX（ステッカーゴブリン、ランダムプレイヤー選択）に対応。" />
+<meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、統率者税、毒、マナ／ストーム、先手決め、EX（ステッカーゴブリン、ランダムプレイヤー選択、ダンジョン）に対応。" />
 <link rel="icon" href="data:," />
 <title>EDHライフカウンター</title>
 <style>
@@ -1474,16 +1474,165 @@
   .rp-toggle-row .grow { flex: 1; }
   .rp-toggle-row .label { font-size: 16px; font-weight: 700; }
   /* guidance only (no source picked / nobody to pick from);
-     candidate lists and a big result block are not shown */
+     candidate lists and a big result block are not shown. The
+     height is reserved even when the note is empty, so the draw
+     button does not jump up once a source is picked */
   .rp-note {
     margin-top: 10px;
+    min-height: 1.5em;
     text-align: center;
     font-size: 14px;
     font-weight: 700;
     color: #a7a9b3;
     line-height: 1.5;
   }
-  .rp-note:empty { display: none; }
+
+  /* dungeon tracker: four dungeon choices across the top, the
+     chosen dungeon's card large below with the piece tray beside
+     it. A dungeon someone is in gets a frame in their colour
+     (a conic marble of every occupant's colour when several
+     share it); the dungeon currently on display is marked by a
+     white outline outside that frame, so the two never blur. */
+  .dg-select {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .dg-thumb {
+    border: none;
+    background: transparent;
+    padding: 0;
+    min-width: 0;
+    color: #a7a9b3;
+    touch-action: manipulation;
+  }
+  .dg-thumb-frame {
+    padding: 4px;
+    border-radius: 13px;
+    background: rgba(255,255,255,.12);
+  }
+  .dg-thumb img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 488 / 680;
+    object-fit: cover;
+    border-radius: 9px;
+    pointer-events: none;
+  }
+  .dg-thumb-name {
+    margin-top: 5px;
+    min-height: 2.6em;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+  }
+  .dg-thumb.selected { color: #fff; }
+  .dg-thumb.selected .dg-thumb-frame { box-shadow: 0 0 0 2px #fff; }
+  .dg-thumb:active { transform: scale(.97); }
+
+  .dg-stage {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+    align-items: stretch;
+    justify-content: center;
+  }
+  .dg-board-frame {
+    flex: 1 1 auto;
+    max-width: 430px;
+    min-width: 0;
+    padding: 4px;
+    border-radius: 18px;
+    background: rgba(255,255,255,.12);
+    align-self: flex-start;
+  }
+  .dg-board {
+    position: relative;
+    aspect-ratio: 488 / 680;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #26272f;
+  }
+  .dg-board > img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+  /* while a piece is dragged over the card, show it will land */
+  .dg-board.drop-ok { box-shadow: inset 0 0 0 3px #2dd4bf; }
+
+  /* piece tray beside the card: each player's home slot. A piece
+     sits here while its player is not in the displayed dungeon
+     (not entered yet, or in another dungeon — the caption says
+     which); dragging it onto the card moves them there, and
+     dropping a piece anywhere off the card sends it back here
+     as not-entered */
+  .dg-tray {
+    flex: none;
+    width: 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+  .dg-tray-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    color: #a7a9b3;
+  }
+  .dg-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .dg-slot-ring {
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    border: 2px dashed var(--slot);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dg-slot-cap {
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    color: #a7a9b3;
+    white-space: nowrap;
+  }
+  .dg-piece {
+    width: 44px; height: 44px;
+    flex: none;
+    border-radius: 50%;
+    border: 3px solid #111;
+    padding: 0;
+    background:
+      radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), rgba(255,255,255,0) 48%),
+      var(--piece);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), 0 3px 10px rgba(0,0,0,.5);
+    touch-action: none;
+    cursor: grab;
+  }
+  .dg-board .dg-piece {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+  }
+  .dg-piece.dragging {
+    position: fixed;
+    z-index: 60;
+    margin: 0;
+    transform: translate(-50%, -50%) scale(1.12);
+    cursor: grabbing;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.9), 0 10px 24px rgba(0,0,0,.6);
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .tile.first::after, .tile.first.first-reveal::after { animation: none; }
@@ -1574,6 +1723,9 @@
         <button type="button" class="ex-list-item" data-ex-view="random">
           <span>ランダムプレイヤー選択</span><span class="chev" aria-hidden="true">›</span>
         </button>
+        <button type="button" class="ex-list-item" data-ex-view="dungeon">
+          <span>ダンジョン</span><span class="chev" aria-hidden="true">›</span>
+        </button>
       </nav>
 
       <section class="ex-view ex-feature" id="exSticker" aria-label="ステッカーゴブリン" hidden>
@@ -1595,6 +1747,17 @@
         </div>
         <div class="rp-note" id="rpNote" aria-live="polite"></div>
         <button type="button" class="ex-primary-btn" id="rpDraw">ランダムに選ぶ</button>
+      </section>
+
+      <section class="ex-view ex-feature" id="exDungeon" aria-label="ダンジョン" hidden>
+        <div class="ex-feature-desc">コマをドラッグして部屋に置く。画像の外で離すと脇のコマ置き場に戻る（未入場）</div>
+        <div class="dg-select" id="dgSelect" role="group" aria-label="ダンジョン選択"></div>
+        <div class="dg-stage">
+          <div class="dg-board-frame" id="dgBoardFrame">
+            <div class="dg-board" id="dgBoard"></div>
+          </div>
+          <div class="dg-tray" id="dgTray" aria-label="コマ置き場"></div>
+        </div>
       </section>
     </div>
   </div>
@@ -1634,6 +1797,21 @@
   // seat order around the table, clockwise as seen from above
   var SEAT_ORDER = { 4: [0, 1, 3, 2], 3: [0, 1, 2] };
 
+  // the four dungeons (the three from AFR plus the Undercity).
+  // Images are Scryfall's normal-size scans, referenced by URL
+  // like the sticker sheets so the page stays a single file
+  var DUNGEONS = [
+    { id: "madmage", name: "狂える魔道士のダンジョン", short: "魔道士",
+      img: "https://cards.scryfall.io/normal/front/6/f/6f509dbe-6ec7-4438-ab36-e20be46c9922.jpg?1789711206" },
+    { id: "phandelver", name: "ファンダルヴァーの失われた鉱山", short: "鉱山",
+      img: "https://cards.scryfall.io/normal/front/5/9/59b11ff8-f118-4978-87dd-509dc0c8c932.jpg?1783926340" },
+    { id: "tomb", name: "壊滅の墳墓", short: "墳墓",
+      img: "https://cards.scryfall.io/normal/front/7/0/70b284bd-7a8f-4b60-8238-f746bdc5b236.jpg?1783926339" },
+    { id: "undercity", name: "地下街", short: "地下街",
+      img: "https://cards.scryfall.io/normal/front/2/c/2c65185b-6cf0-451d-985e-56aa45d9a57d.jpg?1788840929" }
+  ];
+  var DUNGEON_IDS = DUNGEONS.map(function (d) { return d.id; });
+
   function freshPlayer(startLife) {
     return {
       life: startLife,
@@ -1661,6 +1839,11 @@
       timerMinutes: 60,
       first: null,
       direction: null, // 'cw' | 'ccw'
+      // dungeon tracker: which dungeon is on display, and each
+      // player's piece — null while not in a dungeon, otherwise
+      // { d: dungeonId, x, y } with x/y as % across the card, so
+      // the piece position itself is the room progress
+      dungeon: { view: "madmage", pieces: [null, null, null, null] },
       players: [freshPlayer(40), freshPlayer(40), freshPlayer(40), freshPlayer(40)]
     };
   }
@@ -1687,9 +1870,10 @@
   // per feature. The last sticker draw stays on screen for the
   // session, so closing and reopening does not lose the result
   var exOpen = false;
-  var exView = "list"; // 'list' | 'sticker' | 'random'
+  var exView = "list"; // 'list' | 'sticker' | 'random' | 'dungeon'
   var stickerDrawn = null; // array of 3 deck entries, or null before the first draw
   var stickerPreloaded = false;
+  var dungeonPreloaded = false;
   // random player: rpSource is the player doing the choosing (the
   // result comes from everyone else), unless rpAll includes them
   var rpSource = null;
@@ -1718,6 +1902,22 @@
         ? Math.min(999, Math.max(1, Math.round(s.timerMinutes))) : 60;
       d.first = typeof s.first === "number" ? s.first : null;
       d.direction = s.direction === "cw" || s.direction === "ccw" ? s.direction : null;
+      if (s.dungeon && typeof s.dungeon === "object") {
+        if (DUNGEON_IDS.indexOf(s.dungeon.view) >= 0) d.dungeon.view = s.dungeon.view;
+        if (Array.isArray(s.dungeon.pieces)) {
+          for (var di = 0; di < 4; di++) {
+            var pc = s.dungeon.pieces[di];
+            if (pc && DUNGEON_IDS.indexOf(pc.d) >= 0 &&
+                typeof pc.x === "number" && typeof pc.y === "number") {
+              d.dungeon.pieces[di] = {
+                d: pc.d,
+                x: Math.min(97, Math.max(3, pc.x)),
+                y: Math.min(97, Math.max(3, pc.y))
+              };
+            }
+          }
+        }
+      }
       for (var i = 0; i < 4; i++) {
         var p = s.players[i];
         if (!p) continue;
@@ -2972,7 +3172,8 @@
   var EX_TITLES = {
     list: "EX",
     sticker: "ステッカーゴブリン",
-    random: "ランダムプレイヤー選択"
+    random: "ランダムプレイヤー選択",
+    dungeon: "ダンジョン"
   };
 
   // one layer at a time: the name list, or a single feature
@@ -2982,6 +3183,7 @@
     document.getElementById("exList").hidden = view !== "list";
     document.getElementById("exSticker").hidden = view !== "sticker";
     document.getElementById("exRandom").hidden = view !== "random";
+    document.getElementById("exDungeon").hidden = view !== "dungeon";
     var title = document.getElementById("exTitle");
     title.textContent = EX_TITLES[view];
     title.classList.toggle("feature", view !== "list");
@@ -2997,6 +3199,16 @@
       });
     }
     if (view === "random") renderRandomPlayer();
+    if (view === "dungeon") {
+      if (!dungeonPreloaded) {
+        dungeonPreloaded = true;
+        DUNGEONS.forEach(function (d) {
+          var img = new Image();
+          img.src = d.img;
+        });
+      }
+      renderDungeon();
+    }
     var panel = exOverlay.querySelector(".ex-panel");
     if (panel) panel.scrollTop = 0;
   }
@@ -3092,9 +3304,7 @@
       noteEl.textContent = "まず、選択するプレイヤーを選んでください";
       drawBtn.disabled = true;
     } else if (candidates.length === 0) {
-      noteEl.textContent = rpAll
-        ? "選べるプレイヤーがいません（全員脱落しています）"
-        : "選べるプレイヤーがいません（対戦相手は全員脱落しています）";
+      noteEl.textContent = "選べるプレイヤーがいません";
       drawBtn.disabled = true;
     } else {
       noteEl.textContent = "";
@@ -3161,6 +3371,170 @@
     tick();
   }
 
+  /* ----- EX: dungeon ----- */
+
+  function dungeonById(id) {
+    for (var i = 0; i < DUNGEONS.length; i++) {
+      if (DUNGEONS[i].id === id) return DUNGEONS[i];
+    }
+    return DUNGEONS[0];
+  }
+  // players whose piece is in this dungeon (seats not in the
+  // current game never count toward the frame)
+  function dungeonOccupants(id) {
+    return activePlayers().filter(function (p) {
+      var pc = state.dungeon.pieces[p];
+      return pc && pc.d === id;
+    });
+  }
+  // frame background for a dungeon: the occupant's colour, or a
+  // conic marble cycling through every occupant's colour when
+  // several players share the dungeon
+  function dungeonFrameBg(id) {
+    var occ = dungeonOccupants(id);
+    if (occ.length === 0) return "rgba(255,255,255,.12)";
+    if (occ.length === 1) return colorOf(occ[0]);
+    var seq = occ.concat(occ);
+    var step = 360 / seq.length;
+    var stops = seq.map(function (p, i) {
+      return colorOf(p) + " " + (i * step) + "deg " + ((i + 1) * step) + "deg";
+    });
+    return "conic-gradient(from -30deg at 50% 50%, " + stops.join(", ") + ")";
+  }
+  function pieceLabel(p) {
+    var pc = state.dungeon.pieces[p];
+    return nameOf(p) + "のコマ（" +
+      (pc ? dungeonById(pc.d).name + "に滞在中" : "未入場") +
+      "）。ドラッグで移動";
+  }
+  function pieceHtml(p, onBoard) {
+    var pc = state.dungeon.pieces[p];
+    var style = "--piece:" + colorOf(p) +
+      (onBoard ? ";left:" + pc.x + "%;top:" + pc.y + "%" : "");
+    return '<button type="button" class="dg-piece" data-dg-piece="' + p +
+      '" style="' + style + '" aria-label="' + pieceLabel(p) + '"></button>';
+  }
+
+  function renderDungeon() {
+    var view = state.dungeon.view;
+    var current = dungeonById(view);
+
+    var selectEl = document.getElementById("dgSelect");
+    selectEl.innerHTML = DUNGEONS.map(function (d) {
+      var occ = dungeonOccupants(d.id);
+      var occLabel = occ.length
+        ? "（" + occ.map(function (p) { return nameOf(p); }).join("、") + "が滞在中）"
+        : "";
+      return '<button type="button" class="dg-thumb' +
+        (d.id === view ? " selected" : "") + '" data-dg-view="' + d.id + '"' +
+        ' aria-pressed="' + (d.id === view) + '"' +
+        ' aria-label="' + d.name + occLabel + '">' +
+        '<span class="dg-thumb-frame" style="display:block;background:' +
+          dungeonFrameBg(d.id) + '">' +
+          '<img src="' + d.img + '" alt="" />' +
+        "</span>" +
+        '<span class="dg-thumb-name" style="display:block">' + d.name + "</span>" +
+        "</button>";
+    }).join("");
+    selectEl.querySelectorAll("[data-dg-view]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (state.dungeon.view === btn.dataset.dgView) return;
+        state.dungeon.view = btn.dataset.dgView;
+        save();
+        renderDungeon();
+        vibrate(12);
+      });
+    });
+
+    document.getElementById("dgBoardFrame").style.background =
+      dungeonFrameBg(view);
+    var boardEl = document.getElementById("dgBoard");
+    boardEl.innerHTML =
+      '<img src="' + current.img + '" alt="' + current.name + '" />' +
+      dungeonOccupants(view).map(function (p) {
+        return pieceHtml(p, true);
+      }).join("");
+
+    // tray beside the card: a piece waits here whenever its
+    // player is not in the displayed dungeon, so it can always
+    // be dragged in — including straight out of another dungeon
+    var trayEl = document.getElementById("dgTray");
+    trayEl.innerHTML = '<div class="dg-tray-label">コマ</div>' +
+      activePlayers().map(function (p) {
+        var pc = state.dungeon.pieces[p];
+        var here = pc && pc.d === view;
+        var cap = pc ? dungeonById(pc.d).short : "未入場";
+        return '<div class="dg-slot">' +
+          '<div class="dg-slot-ring" style="--slot:' + colorOf(p) + '">' +
+            (here ? "" : pieceHtml(p, false)) +
+          "</div>" +
+          '<div class="dg-slot-cap">' + cap + "</div></div>";
+      }).join("");
+
+    document.querySelectorAll("[data-dg-piece]").forEach(function (el) {
+      attachPieceDrag(el, Number(el.dataset.dgPiece));
+    });
+  }
+
+  // Drag a piece anywhere: dropping it on the displayed card
+  // places it in that room of that dungeon (moving the player
+  // there even from another dungeon); dropping it anywhere off
+  // the card returns it to the tray as not-entered. The piece
+  // follows the pointer as a fixed element so it can travel
+  // between the tray and the card, and the card lights up while
+  // the pointer is over it.
+  function attachPieceDrag(el, player) {
+    var dragId = null;
+    el.addEventListener("pointerdown", function (e) {
+      if (dragId !== null) return;
+      e.preventDefault();
+      dragId = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      el.classList.add("dragging");
+      el.style.left = e.clientX + "px";
+      el.style.top = e.clientY + "px";
+      vibrate(8);
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (e.pointerId !== dragId) return;
+      el.style.left = e.clientX + "px";
+      el.style.top = e.clientY + "px";
+      var boardEl = document.getElementById("dgBoard");
+      var rect = boardEl.getBoundingClientRect();
+      boardEl.classList.toggle("drop-ok",
+        e.clientX >= rect.left && e.clientX <= rect.right &&
+        e.clientY >= rect.top && e.clientY <= rect.bottom);
+    });
+    function end(e, cancelled) {
+      if (e.pointerId !== dragId) return;
+      dragId = null;
+      var boardEl = document.getElementById("dgBoard");
+      boardEl.classList.remove("drop-ok");
+      if (!cancelled) {
+        var rect = boardEl.getBoundingClientRect();
+        if (e.clientX >= rect.left && e.clientX <= rect.right &&
+            e.clientY >= rect.top && e.clientY <= rect.bottom) {
+          state.dungeon.pieces[player] = {
+            d: state.dungeon.view,
+            x: Math.min(97, Math.max(3,
+              (e.clientX - rect.left) / rect.width * 100)),
+            y: Math.min(97, Math.max(3,
+              (e.clientY - rect.top) / rect.height * 100))
+          };
+        } else {
+          // off the card: back to the tray, not in any dungeon
+          state.dungeon.pieces[player] = null;
+        }
+        save();
+        vibrate(20);
+      }
+      renderDungeon();
+    }
+    el.addEventListener("pointerup", function (e) { end(e, false); });
+    el.addEventListener("pointercancel", function (e) { end(e, true); });
+    el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  }
+
   (function initEx() {
     renderStickerDraw(false);
     document.getElementById("stickerDraw").addEventListener("click", drawStickers);
@@ -3202,6 +3576,8 @@
     deltaAccum = {};
     rpSource = null;
     rpResult = null;
+    // dungeon progress goes too: every piece back to the tray
+    state.dungeon = { view: "madmage", pieces: [null, null, null, null] };
     save();
     update();
     vibrate(30);
