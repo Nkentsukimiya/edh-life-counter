@@ -205,45 +205,51 @@
   .order-badge.show { display: flex; }
   .order-badge.first-order { background: #fff; color: #111; }
 
-  /* commander tax: small pill in the player's upper-left corner,
-     mirroring the poison pill upper-right. Single commander only
-     (no partner A/B split). Dim while the tax is 0 so it stays out
-     of the way; solid dark with amber figures once tax is owed.
-     Tap +2 (commander returned to the command zone), long-press
-     −2 to correct. It fades out during the first-player reveal,
-     when the turn-order badge takes this corner. */
-  .tax-badge {
+  /* counter badges in the player's upper-right corner, clear of
+     the action buttons stacked on the left: the round poison icon
+     (when shown) sits just left of the commander-tax pill, which
+     owns the corner itself. Both work the same way — tap to add,
+     long-press to reset to 0 — and both stay dim at 0, turning
+     solid once they hold a count. */
+  .corner-badges {
     position: absolute;
-    left: 14px; top: 12px;
+    right: 16px; top: 12px;
     z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  /* commander tax: single commander only (no partner A/B split).
+     Tap +2 (commander returned to the command zone), long-press
+     resets to 0. */
+  .tax-badge {
     border: none;
     border-radius: 999px;
-    min-width: 58px;
-    min-height: 32px;
-    padding: 5px 12px;
+    min-width: 68px;
+    min-height: 40px;
+    padding: 7px 14px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 3px;
     background: rgba(0,0,0,.34);
     color: rgba(255,255,255,.82);
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 700;
     letter-spacing: .04em;
     line-height: 1;
     font-variant-numeric: tabular-nums;
-    transition: opacity .25s ease, background .25s ease, color .25s ease;
+    transition: background .25s ease, color .25s ease;
   }
-  .tax-badge .tax-num { font-size: 17px; font-weight: 800; }
+  .tax-badge .tax-num { font-size: 20px; font-weight: 800; }
   .tax-badge.on {
     background: rgba(17,17,17,.88);
     color: #ffc61a;
     box-shadow: 0 2px 10px rgba(0,0,0,.35);
   }
-  .tax-badge:active { transform: scale(.95); }
-  .tax-badge.pop { animation: taxPop .22s ease; }
-  @keyframes taxPop { 40% { transform: scale(1.14); } }
-  #grid.revealing .tax-badge { opacity: 0; pointer-events: none; }
+  .tax-badge:active, .poison-badge:active { transform: scale(.95); }
+  .tax-badge.pop, .poison-badge.pop { animation: badgePop .22s ease; }
+  @keyframes badgePop { 40% { transform: scale(1.14); } }
 
   .dead-label {
     position: absolute;
@@ -276,47 +282,45 @@
     z-index: 4;
   }
 
-  /* poison indicator: horizontal pill at the player's upper-right,
-     separate from the action buttons on the left */
-  .poison {
-    position: absolute;
-    right: 20px; top: 16px;
-    z-index: 4;
+  /* poison: a round icon badge beside the tax pill, drop + count.
+     Tap +1, long-press resets to 0 — no separate −/+ buttons, so
+     it takes a fraction of the width the old pill did. */
+  .poison-badge {
     display: none;
+    width: 44px; height: 44px;
+    border: none;
+    border-radius: 50%;
     align-items: center;
+    justify-content: center;
     gap: 2px;
-    background: rgba(20,60,25,.82);
-    color: #eaffea;
-    border-radius: 999px;
-    padding: 3px;
-  }
-  .poison.show { display: flex; }
-  .poison button {
-    width: 32px; height: 32px;
-    border: none; border-radius: 999px;
-    background: rgba(255,255,255,.16);
-    color: #fff;
-    font-size: 20px;
-    line-height: 1;
     padding: 0;
     flex: none;
-  }
-  .poison button:active { background: rgba(255,255,255,.38); }
-  .poison .pval {
-    display: flex; align-items: center; gap: 3px;
-    font-size: 16px; font-weight: 700;
+    background: rgba(20,60,25,.45);
+    color: rgba(255,255,255,.85);
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
-    padding: 0 3px;
+    transition: background .25s ease, color .25s ease;
   }
-  .poison .pval svg { width: 14px; height: 14px; fill: #b9f6c3; }
-  .poison.lethal { background: rgba(120,20,20,.88); }
+  .poison-badge.show { display: flex; }
+  .poison-badge.on {
+    background: rgba(20,60,25,.88);
+    color: #eaffea;
+    box-shadow: 0 2px 10px rgba(0,0,0,.35);
+  }
+  .poison-badge svg { width: 14px; height: 14px; fill: #b9f6c3; flex: none; }
+  .poison-badge.lethal { background: rgba(120,20,20,.92); color: #fff; }
+  .poison-badge.lethal svg { fill: #ffd7d7; }
 
   /* commander damage received: chips on the player's right, one row
      per opponent (partner A/B side by side in that opponent's row).
      Only damage actually taken shows, so the usual case is 1-2 chips;
      even the maximum (every opponent partnered) is 3 rows and stays
-     clear of the centred life total. With the poison indicator shown
-     the chips sit below it; otherwise they centre on the right edge. */
+     clear of the centred life total. With the poison badge shown —
+     or with three rows, whose top row would reach the tax pill —
+     the chips sit below the corner badges; otherwise they centre
+     on the right edge. */
   .cmd-chips {
     position: absolute;
     right: 18px; top: 50%;
@@ -330,8 +334,9 @@
     transition: top .25s ease, transform .25s ease;
   }
   .cmd-chips:empty { display: none; }
-  .tile.has-poison .cmd-chips {
-    top: 62px;
+  .tile.has-poison .cmd-chips,
+  .tile.has-many-chips .cmd-chips {
+    top: 64px;
     transform: none;
   }
   .cmd-chip-row { display: flex; gap: 5px; }
@@ -974,7 +979,7 @@
   @media (prefers-reduced-motion: reduce) {
     .tile.first::after, .tile.first.first-reveal::after { animation: none; }
     .life.pop { animation: none; }
-    .tax-badge.pop { animation: none; }
+    .tax-badge.pop, .poison-badge.pop { animation: none; }
     #banner.show { animation: none; }
     #banner .dir-arrow.cw, #banner .dir-arrow.ccw { animation: none; }
     .dice-result.settled, .dice-result.settled .r-value { animation: none; }
@@ -1341,15 +1346,13 @@
           '<div class="handle-side" aria-hidden="true"></div>' +
           '<div class="handle-bottom" aria-hidden="true"></div>' +
           '<div class="order-badge" aria-hidden="true"></div>' +
-          '<button type="button" class="tax-badge" aria-label="' + nameOf(p) + 'の統率者税 0。タップでプラス2、長押しでマイナス2">税<span class="tax-num" aria-hidden="true">0</span></button>' +
+          '<div class="corner-badges">' +
+            '<button type="button" class="poison-badge" aria-label="' + nameOf(p) + 'の毒 0。タップでプラス1、長押しで0に戻す">' + DROP + '<span class="pnum" aria-hidden="true">0</span></button>' +
+            '<button type="button" class="tax-badge" aria-label="' + nameOf(p) + 'の統率者税 0。タップでプラス2、長押しで0に戻す">税<span class="tax-num" aria-hidden="true">0</span></button>' +
+          '</div>' +
           '<div class="life-wrap"><div class="life"></div><div class="delta"></div></div>' +
           '<div class="dead-label">敗北</div>' +
           '<div class="left-controls"><div class="actions"></div></div>' +
-          '<div class="poison">' +
-            '<button type="button" class="p-minus" aria-label="' + nameOf(p) + 'の毒を減らす">−</button>' +
-            '<div class="pval">' + DROP + '<span class="pnum">0</span></div>' +
-            '<button type="button" class="p-plus" aria-label="' + nameOf(p) + 'の毒を増やす">+</button>' +
-          '</div>' +
           '<div class="cmd-chips" role="group" aria-label="' + nameOf(p) + 'が受けている統率者ダメージ"></div>' +
         '</div>' +
         '<div class="cmd-view"></div>';
@@ -1358,9 +1361,12 @@
       grid.appendChild(tile);
       tileEls[p] = tile;
 
-      face.querySelector(".p-plus").addEventListener("click", function () { changePoison(p, 1); });
-      face.querySelector(".p-minus").addEventListener("click", function () { changePoison(p, -1); });
-      attachTaxBadge(face.querySelector(".tax-badge"), p);
+      attachCounterBadge(face.querySelector(".poison-badge"),
+        function () { setPoison(p, state.players[p].poison + 1); },
+        function () { if (!setPoison(p, 0)) vibrate(15); });
+      attachCounterBadge(face.querySelector(".tax-badge"),
+        function () { setTax(p, (state.players[p].tax || 0) + 2); },
+        function () { if (!setTax(p, 0)) vibrate(15); });
 
       attachTileGestures(tile, slot);
     });
@@ -1529,41 +1535,50 @@
     save();
   }
 
-  function changePoison(player, amount) {
+  function popBadge(player, selector) {
+    var badge = tileEls[player] && tileEls[player].querySelector(selector);
+    if (!badge) return;
+    badge.classList.remove("pop");
+    void badge.offsetWidth;
+    badge.classList.add("pop");
+  }
+
+  // Poison counters: tap the round badge +1, long-press resets to
+  // 0 (a mistaken tap is corrected with Undo instead of a − button).
+  function setPoison(player, next) {
     var p = state.players[player];
-    var next = Math.max(0, p.poison + amount);
-    if (next === p.poison) return;
+    next = Math.max(0, next);
+    if (next === p.poison) return false;
     pushUndo();
     p.poison = next;
-    vibrate(10);
+    vibrate(next > 0 ? 10 : 30);
     update();
     save();
+    popBadge(player, ".poison-badge");
+    return true;
   }
 
   // Commander tax for a single commander: the badge shows the tax
   // amount itself (what the next cast costs extra), tap +2 when the
-  // commander goes back to the command zone, long-press −2 to
-  // correct a mistaken tap. Partner commanders are not split.
-  function changeTax(player, delta) {
+  // commander goes back to the command zone, long-press resets to
+  // 0. Partner commanders are not split.
+  function setTax(player, next) {
     var pl = state.players[player];
-    var cur = pl.tax || 0;
-    var next = Math.max(0, cur + delta);
-    if (next === cur) return false;
+    next = Math.max(0, next);
+    if (next === (pl.tax || 0)) return false;
     pushUndo();
     pl.tax = next;
-    vibrate(delta > 0 ? 12 : 30);
+    vibrate(next > 0 ? 12 : 30);
     update();
     save();
-    var badge = tileEls[player] && tileEls[player].querySelector(".tax-badge");
-    if (badge) {
-      badge.classList.remove("pop");
-      void badge.offsetWidth;
-      badge.classList.add("pop");
-    }
+    popBadge(player, ".tax-badge");
     return true;
   }
 
-  function attachTaxBadge(btn, p) {
+  // Shared tap / long-press handling for the corner badges: a tap
+  // adds, holding for 500ms fires the reset instead. Sliding off
+  // the badge cancels both.
+  function attachCounterBadge(btn, onTap, onLongPress) {
     var timer = null;
     var downAt = 0, startX = 0, startY = 0;
     var active = false, longFired = false, cancelled = false;
@@ -1587,7 +1602,7 @@
         if (!active || cancelled) return;
         longFired = true;
         lastPointerAt = Date.now();
-        if (!changeTax(p, -2)) vibrate(15); // already 0: nothing to correct
+        onLongPress();
       }, 500);
     });
     btn.addEventListener("pointermove", function (e) {
@@ -1604,7 +1619,7 @@
       clearTimer();
       lastPointerAt = Date.now();
       if (wasCancelled || cancelled || longFired) return;
-      if (Date.now() - downAt < 500) changeTax(p, 2);
+      if (Date.now() - downAt < 500) onTap();
     }
     btn.addEventListener("pointerup", function () { end(false); });
     btn.addEventListener("pointercancel", function () { end(true); });
@@ -1613,7 +1628,7 @@
       // keyboard activation only; pointer taps are handled above
       if (Date.now() - lastPointerAt < 800) return;
       if (choosing || banner.dataset.visible) return;
-      changeTax(p, 2);
+      onTap();
     });
   }
 
@@ -1664,6 +1679,7 @@
     if (!box) return;
     var pl = state.players[player];
     var html = "";
+    var rows = 0;
     activePlayers().forEach(function (opp) {
       if (opp === player) return;
       var dmg = cmdDamage(player, opp);
@@ -1679,17 +1695,14 @@
           (cap ? '<span class="ab" aria-hidden="true">' + cap + "</span>" : "") +
           v + "</div>";
       }
-      if (chips) html += '<div class="cmd-chip-row">' + chips + "</div>";
+      if (chips) { html += '<div class="cmd-chip-row">' + chips + "</div>"; rows++; }
     });
+    tile.classList.toggle("has-many-chips", rows >= 3);
     if (box.innerHTML !== html) box.innerHTML = html;
   }
 
   function update() {
     var orders = turnOrders();
-    // while the first-player reveal is up, the turn-order badges own
-    // the tiles' upper-left corner, so the tax badges fade out
-    grid.classList.toggle("revealing",
-      !!banner.dataset.visible && !choosing && state.showDirection && !!state.direction);
     activePlayers().forEach(function (p) {
       var tile = tileEls[p];
       if (!tile) return;
@@ -1723,12 +1736,15 @@
       taxBadge.classList.toggle("on", (pl.tax || 0) > 0);
       taxBadge.querySelector(".tax-num").textContent = pl.tax || 0;
       taxBadge.setAttribute("aria-label",
-        nameOf(p) + "の統率者税 " + (pl.tax || 0) + "。タップでプラス2、長押しでマイナス2");
+        nameOf(p) + "の統率者税 " + (pl.tax || 0) + "。タップでプラス2、長押しで0に戻す");
 
-      var poison = tile.querySelector(".poison");
+      var poison = tile.querySelector(".poison-badge");
       poison.classList.toggle("show", pl.showPoison);
+      poison.classList.toggle("on", pl.poison > 0);
       poison.classList.toggle("lethal", pl.poison >= 10);
       poison.querySelector(".pnum").textContent = pl.poison;
+      poison.setAttribute("aria-label",
+        nameOf(p) + "の毒 " + pl.poison + "。タップでプラス1、長押しで0に戻す");
 
       renderCmdChips(p, tile);
 
