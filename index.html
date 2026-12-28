@@ -1750,6 +1750,117 @@
     box-shadow: inset 0 0 0 2px rgba(255,255,255,.9), 0 10px 24px rgba(0,0,0,.6);
   }
 
+  /* ---------- manual (使い方) overlay ---------- */
+  /* Same nearly-full-screen shell as mana/EX, but the header
+     stays put and only the body scrolls, so the close button
+     is always reachable however far down the text is. */
+  #manualOverlay {
+    position: absolute; inset: 0;
+    z-index: 30;
+    display: none;
+    align-items: stretch;
+    justify-content: center;
+    padding: calc(var(--safe-top) + 8px) 8px calc(8px + var(--bottom-padding, 0px));
+    background: rgba(0,0,0,.45);
+    touch-action: manipulation;
+  }
+  #manualOverlay.open { display: flex; animation: manaIn .2s ease; }
+  .manual-panel {
+    width: min(100%, 680px);
+    height: 100%;
+    background: #121218;
+    color: #f2f2f4;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 26px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.65);
+    padding: clamp(10px, 2.2dvh, 18px) clamp(12px, 3vw, 20px) 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .manual-head {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    min-height: 40px;
+    flex: none;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+  .manual-title {
+    text-align: center;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-indent: .14em;
+  }
+  .manual-close {
+    width: 44px; height: 44px;
+    border: none; border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+    touch-action: manipulation;
+  }
+  .manual-close:active { background: rgba(255,255,255,.12); }
+  .manual-close svg { width: 26px; height: 26px; }
+  .manual-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+    user-select: text;
+    -webkit-user-select: text;
+    padding: 6px 6px 30px;
+    font-size: 15.5px;
+    line-height: 1.8;
+    color: #e6e7ec;
+  }
+  .manual-body h2 {
+    margin: 28px 0 8px;
+    padding-bottom: 6px;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #fff;
+    border-bottom: 1px solid rgba(255,255,255,.12);
+  }
+  .manual-body h2:first-child { margin-top: 10px; }
+  .manual-body h3 {
+    margin: 20px 0 6px;
+    font-size: 16.5px;
+    font-weight: 800;
+    letter-spacing: .03em;
+    color: #2dd4bf;
+  }
+  .manual-body p { margin: 0 0 10px; }
+
+  /* 使い方 entry at the very bottom of the centre menu */
+  .manual-menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 54px;
+    padding: 7px 2px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: left;
+  }
+  .manual-menu-btn:active { background: rgba(255,255,255,.08); }
+  .manual-menu-btn .chev {
+    font-size: 24px;
+    font-weight: 300;
+    line-height: 1;
+    color: #a7a9b3;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .tile.first::after, .tile.first.first-reveal::after { animation: none; }
     .life.pop { animation: none; }
@@ -1760,6 +1871,7 @@
     #manaOverlay.open { animation: none; }
     .mana-num.pop, .storm-num.pop, .mana-life-num.pop { animation: none; }
     #exOverlay.open { animation: none; }
+    #manualOverlay.open { animation: none; }
     .sticker-card.dealt { animation: none; }
     .rp-chip.result-settled { animation: none; }
     .rp-chip { transition: none; }
@@ -1872,6 +1984,72 @@
           <div class="dg-tray" id="dgTray" aria-label="コマ置き場"></div>
         </div>
       </section>
+    </div>
+  </div>
+
+  <!-- manual: the 使い方 text from the centre menu's bottom
+       entry; the header (with the close button) stays put and
+       the body scrolls -->
+  <div id="manualOverlay" role="dialog" aria-modal="true" aria-label="使い方">
+    <div class="manual-panel">
+      <div class="manual-head">
+        <span></span>
+        <span class="manual-title">使い方</span>
+        <button type="button" class="manual-close" id="manualClose" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+      </div>
+      <div class="manual-body" id="manualBody">
+        <h2>ライフ</h2>
+        <p>タイルの右半分タップで +1、左半分タップで −1。<br>
+          長押しで ±10 ずつ変わります。</p>
+        <h2>メニュー</h2>
+        <p>中央の歯車をタップすると開きます。<br>
+          初手決め・リスタート・タイマー・ダイス・マナ・EXと、人数（3人／4人）の切り替えができます。</p>
+        <h2>初手決め</h2>
+        <p>先手と進行方向をランダムに決めます。<br>
+          ターン進行方法表示はOFFにできます。</p>
+        <h2>リスタート</h2>
+        <p>ライフ・カウンター・タイマー・設定をすべて初期状態に戻します。</p>
+        <h2>タイマー</h2>
+        <p>初期値は60:00、分単位で調整できます。</p>
+        <h2>ダイス</h2>
+        <p>D2・d4・d6・d8・d10・d12・d20を振れます。</p>
+        <h2>マナ</h2>
+        <p>浮いているマナとストーム数の管理画面です。<br>
+          各色の −／＋ で増減でき、四隅のチップでライフも操作できます。<br>
+          閉じると記録は消えます。</p>
+        <h2>統率者ダメージ</h2>
+        <p>タイルを横にスライドすると入力画面になります。<br>
+          相手ごとに受けたダメージを記録でき、ライフも連動して減ります。<br>
+          共闘の場合はA／Bを切り替えて別々に記録できます。<br>
+          絆魂をONにすると、与えたダメージの分だけ統率者のオーナーが回復します。</p>
+        <h2>表示設定</h2>
+        <p>タイルを上にスワイプすると開きます。<br>
+          アクションボタン、統率者税、毒カウンターの表示と、敗北時のグレーアウトを切り替えられます。</p>
+        <h2>毒カウンター</h2>
+        <p>バッジをタップで +1、長押しで0に戻ります。</p>
+        <h2>統率者税</h2>
+        <p>「税」バッジをタップで +2、長押しで0に戻ります。共闘用は面倒なのでありません。</p>
+        <h2>アクションボタン</h2>
+        <p>表示設定で最大2つまでタイルに表示できます。面倒なライフ操作を簡略化できます。<br>
+          Ping：相手全員 −1<br>
+          Extort：相手全員 −1、自分は対戦相手の人数分回復<br>
+          Drain：相手全員 −1、自分 +1</p>
+        <h2>EX</h2>
+        <p>雑多な機能です。追加してほしい機能募集中です。</p>
+        <h3>ステッカーゴブリン</h3>
+        <p>最適な10枚から3枚をランダムに引きます。</p>
+        <h3>ランダムプレイヤー選択</h3>
+        <p>選択するプレイヤーを選ぶと、その人以外からランダムに1人を選びます。<br>
+          脱落したプレイヤーは除外されます。全員から選ぶ設定にも切り替えられます。</p>
+        <h3>ダンジョン</h3>
+        <p>ダンジョンと地下街の進行管理です。<br>
+          プレイヤー色のコマをドラッグして部屋に置いてください。<br>
+          部屋の外で離すとコマ置き場に戻ります。<br>
+          入場中のプレイヤーのタイルにある「ダ」ボタンから、そのダンジョンを直接開けます。<br>
+          リスタートで全員の位置がリセットされます。</p>
+      </div>
     </div>
   </div>
 </div>
@@ -2040,6 +2218,7 @@
   // session, so closing and reopening does not lose the result
   var exOpen = false;
   var exView = "list"; // 'list' | 'sticker' | 'random' | 'dungeon'
+  var manualOpen = false;
   var stickerDrawn = null; // array of 3 deck entries, or null before the first draw
   var stickerPreloaded = false;
   // random player: rpSource is the player doing the choosing (the
@@ -2769,6 +2948,7 @@
   var settingsSheet = document.getElementById("settingsSheet");
   var manaOverlay = document.getElementById("manaOverlay");
   var exOverlay = document.getElementById("exOverlay");
+  var manualOverlay = document.getElementById("manualOverlay");
 
   function fitSheet(sheet, rot) {
     sheetRot = rot;
@@ -2794,6 +2974,7 @@
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
+      if (manualOpen) { closeManual(); return; }
       if (manaOpen) { closeMana(); return; }
       if (exOpen) {
         if (exView !== "list") showExView("list"); else closeEx();
@@ -2888,7 +3069,9 @@
         '<button type="button" id="mLifePlus" aria-label="初期ライフを増やす">+</button></div></div>' +
       '<div class="row"><div class="grow"><div class="label">回り方向を表示</div>' +
         '<div class="desc">初手決めのときに時計回り／反時計回りを表示</div></div>' +
-        switchHtml(state.showDirection, "回り方向を表示") + "</div>";
+        switchHtml(state.showDirection, "回り方向を表示") + "</div>" +
+      '<button type="button" class="manual-menu-btn" id="mManual">' +
+        '<span>使い方</span><span class="chev" aria-hidden="true">›</span></button>';
 
     menuSheet.querySelector("#mClose").addEventListener("click", function () { closeOverlay(menuOverlay); });
     menuSheet.querySelector("#mFirst").addEventListener("click", function () {
@@ -2913,6 +3096,7 @@
     menuSheet.querySelector("#mDice").addEventListener("click", function () { renderMenu("dice"); });
     menuSheet.querySelector("#mMana").addEventListener("click", function () { openMana(); });
     menuSheet.querySelector("#mEx").addEventListener("click", function () { openEx(); });
+    menuSheet.querySelector("#mManual").addEventListener("click", function () { openManual(); });
     menuSheet.querySelectorAll("[data-count]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var n = Number(btn.dataset.count);
@@ -3416,6 +3600,26 @@
     exOpen = false;
     vibrate(12);
   }
+
+  /* ----- manual (使い方) ----- */
+
+  function openManual() {
+    manualOpen = true;
+    closeOverlay(menuOverlay);
+    document.getElementById("manualBody").scrollTop = 0;
+    manualOverlay.classList.add("open");
+    vibrate(12);
+  }
+  function closeManual() {
+    if (!manualOpen) return;
+    manualOverlay.classList.remove("open");
+    manualOpen = false;
+    vibrate(12);
+  }
+  document.getElementById("manualClose").addEventListener("click", closeManual);
+  manualOverlay.addEventListener("pointerdown", function (e) {
+    if (e.target === manualOverlay) closeManual();
+  });
 
   /* ----- EX: random player ----- */
 
