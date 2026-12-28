@@ -1678,6 +1678,18 @@
     gap: 3px;
     z-index: 3;
   }
+  /* 3-4 pieces in one room: a single row (4 x 34px) is wider
+     than the narrow rooms in a three-across level, so it would
+     spill left over the neighbouring room. A 2x2 grid at the
+     same piece size is only 70px wide and stays inside the box.
+     Wide rooms keep the row (see renderDungeon), since there it
+     fits and their low height would not take two rows. */
+  .dg-room-pieces.many {
+    right: 3px;
+    display: grid;
+    grid-template-columns: repeat(2, 34px);
+    gap: 2px;
+  }
 
   /* piece tray beside the board: each player's home slot. A piece
      sits here while its player is not in the displayed dungeon
@@ -3666,8 +3678,12 @@
             '<div class="dg-room-text">' + room.t + "</div>" +
           "</div>" +
           (occ.length
-            ? '<div class="dg-room-pieces">' +
-                occ.map(pieceHtml).join("") + "</div>"
+            ? '<div class="dg-room-pieces' +
+                // 3-4 pieces go 2x2 so they stay inside the
+                // room; wide rooms (92% across) keep the row,
+                // which fits there and suits their low height
+                (occ.length >= 3 && room.r[2] < 60 ? " many" : "") +
+                '">' + occ.map(pieceHtml).join("") + "</div>"
             : "") +
         "</div>";
       }).join("");
