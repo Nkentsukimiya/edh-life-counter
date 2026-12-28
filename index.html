@@ -2233,21 +2233,118 @@
 
   /* ---------------- misc ---------------- */
 
+  /* Keep the screen awake while the counter is open.
+     Primary: the Screen Wake Lock API. It is re-requested on every
+     tap, on returning to the foreground, and after an unexpected
+     release, because the system drops the lock silently (app
+     switch, call/notification UI, ...) and a one-shot request
+     never recovers from that.
+     Fallback: a tiny muted looping video (the NoSleep technique).
+     Needed on iOS/iPadOS, where Wake Lock silently did nothing in
+     home-screen web apps before 18.4 (WebKit bug 254545) even
+     though request() resolved, so there is no feature test for
+     it; also used wherever the API is missing or refuses. The
+     64x64 black 2s H.264 clip is embedded as a data URI so the
+     page stays a single file for the GitHub Pages upload. */
   var wakeLock = null;
-  function requestWakeLock() {
+  var wakeLockPending = false;
+  var releaseStreak = 0;
+  var lastReleaseAt = 0;
+  var keepAwakeVideo = null;
+  var videoWanted = false;
+  var lastVideoPlayTry = 0;
+
+  function isIOS() {
+    var ua = navigator.userAgent || "";
+    return /iPhone|iPad|iPod/.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
+      typeof navigator.standalone === "boolean";
+  }
+
+  function playKeepAwakeVideo() {
+    if (!keepAwakeVideo) {
+      var v = document.createElement("video");
+      v.muted = true;
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+      v.setAttribute("disablepictureinpicture", "");
+      v.disableRemotePlayback = true;
+      v.loop = true;
+      v.preload = "auto";
+      v.setAttribute("aria-hidden", "true");
+      v.tabIndex = -1;
+      // 2x2 and near-invisible, but in the viewport and not
+      // display:none, which iOS may refuse to keep playing
+      v.style.cssText = "position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:1";
+      v.src = "data:video/mp4;base64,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";
+      v.addEventListener("pause", function () {
+        // system paused it while we are still on screen: resume
+        if (videoWanted && document.visibilityState === "visible") {
+          setTimeout(playKeepAwakeVideo, 300);
+        }
+      });
+      document.body.appendChild(v);
+      keepAwakeVideo = v;
+    }
+    if (!keepAwakeVideo.paused) return;
+    var now = Date.now();
+    if (now - lastVideoPlayTry < 1000) return;
+    lastVideoPlayTry = now;
     try {
-      if (navigator.wakeLock && !wakeLock) {
-        navigator.wakeLock.request("screen").then(function (wl) {
-          wakeLock = wl;
-          wl.addEventListener("release", function () { wakeLock = null; });
-        }).catch(function () {});
-      }
+      var p = keepAwakeVideo.play();
+      if (p && p.catch) p.catch(function () {});
     } catch (e) {}
   }
-  document.addEventListener("pointerdown", requestWakeLock, { once: true });
+
+  function startVideoFallback() {
+    videoWanted = true;
+    playKeepAwakeVideo();
+  }
+
+  function keepAwake() {
+    if (document.visibilityState !== "visible") return;
+    if (videoWanted) playKeepAwakeVideo();
+    try {
+      if (navigator.wakeLock && !wakeLock && !wakeLockPending) {
+        wakeLockPending = true;
+        navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLockPending = false;
+          wakeLock = wl;
+          wl.addEventListener("release", function () {
+            if (wakeLock === wl) wakeLock = null;
+            // Released while still visible: re-acquire, but stop
+            // auto-retrying if the system keeps dropping it; the
+            // next tap asks again regardless.
+            var now = Date.now();
+            releaseStreak = now - lastReleaseAt < 10000 ? releaseStreak + 1 : 1;
+            lastReleaseAt = now;
+            if (document.visibilityState === "visible" && releaseStreak <= 5) {
+              setTimeout(keepAwake, 500);
+            }
+          });
+        }).catch(function () {
+          wakeLockPending = false;
+          startVideoFallback();
+        });
+      }
+    } catch (e) {
+      wakeLockPending = false;
+      startVideoFallback();
+    }
+  }
+
+  if (isIOS() || !navigator.wakeLock) videoWanted = true;
+  document.addEventListener("pointerdown", keepAwake);
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") requestWakeLock();
+    if (document.visibilityState === "visible") {
+      keepAwake();
+    } else if (keepAwakeVideo && !keepAwakeVideo.paused) {
+      keepAwakeVideo.pause();
+    }
   });
+  window.addEventListener("pageshow", keepAwake);
+  window.addEventListener("focus", keepAwake);
+  keepAwake();
 
   // Home-screen (standalone) launch on iOS: with
   // apple-mobile-web-app-status-bar-style=black-translucent and
