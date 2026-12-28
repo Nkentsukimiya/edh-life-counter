@@ -1383,10 +1383,12 @@
     grid-template-columns: 1fr 1fr;
     gap: 10px;
     margin-top: 8px;
-    transition: opacity .2s ease;
   }
-  /* all-players mode: no source to pick, so the board dims */
-  .rp-board.dim { opacity: .38; }
+  /* all-players mode disables picking a source, but the chips
+     stay at full brightness (the generic button:disabled dimming
+     would wash the whole board out); removed players keep their
+     own grayed-out look via .out */
+  .rp-chip:disabled:not(.out) { opacity: 1; }
   .rp-chip {
     position: relative;
     height: clamp(82px, 14.5dvh, 118px);
@@ -1425,19 +1427,39 @@
     display: none;
     align-items: center;
   }
+  /* the choosing player: plain white frame */
   .rp-chip.source { box-shadow: inset 0 0 0 5px #fff; }
   .rp-chip.source .rp-tag { display: flex; }
   /* removed from the game: never a candidate, never the source */
   .rp-chip.out { filter: grayscale(1) brightness(.55); }
   .rp-chip.out .rp-tag { display: flex; background: rgba(0,0,0,.75); }
-  /* roulette highlight while the choice is spinning */
+  /* roulette highlight while spinning, and the settled result:
+     a thick gold frame with a black edge (so it still reads on
+     the yellow chip) plus a gold glow — deliberately unlike the
+     source's plain white frame, since the chip itself is now
+     the only place the result shows */
   .rp-chip.rolling {
-    box-shadow: inset 0 0 0 6px #fff, 0 0 26px rgba(255,255,255,.55);
+    box-shadow: inset 0 0 0 3px #111, inset 0 0 0 10px #ffc61a,
+      0 0 26px rgba(255,198,26,.65);
     transform: scale(1.03);
     z-index: 1;
   }
   .rp-chip.result {
-    box-shadow: inset 0 0 0 6px #fff, 0 0 34px rgba(255,255,255,.7);
+    box-shadow: inset 0 0 0 3px #111, inset 0 0 0 10px #ffc61a,
+      0 0 34px rgba(255,198,26,.8);
+    z-index: 1;
+  }
+  .rp-chip.result .rp-tag {
+    display: flex;
+    background: #ffc61a;
+    color: #111;
+    box-shadow: inset 0 0 0 1.5px #111, 0 2px 8px rgba(0,0,0,.35);
+  }
+  .rp-chip.result-settled { animation: rpChipSettle .45s ease; }
+  @keyframes rpChipSettle {
+    0% { transform: scale(.96); }
+    45% { transform: scale(1.045); }
+    100% { transform: scale(1); }
   }
   .rp-toggle-row {
     display: flex;
@@ -1451,38 +1473,9 @@
   }
   .rp-toggle-row .grow { flex: 1; }
   .rp-toggle-row .label { font-size: 16px; font-weight: 700; }
-  .rp-toggle-row .desc { font-size: 12.5px; color: #a7a9b3; margin-top: 2px; line-height: 1.45; }
-  /* the result, big in the chosen player's tile colour */
-  .rp-result {
-    margin-top: 16px;
-    min-height: clamp(96px, 15dvh, 124px);
-    border-radius: 20px;
-    background: #1e1f26;
-    color: #a7a9b3;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    padding: 10px 14px;
-    text-align: center;
-  }
-  .rp-result .rp-result-name {
-    font-size: clamp(28px, 8vw, 38px);
-    font-weight: 800;
-    letter-spacing: .04em;
-    line-height: 1.15;
-  }
-  .rp-result .rp-result-sub { font-size: 14px; font-weight: 700; opacity: .72; }
-  .rp-result.decided { color: #111; }
-  .rp-result.decided.settled { animation: rpSettle .45s ease; }
-  @keyframes rpSettle {
-    0% { transform: scale(.96); }
-    45% { transform: scale(1.035); }
-    100% { transform: scale(1); }
-  }
+  /* guidance only (no source picked / nobody to pick from);
+     candidate lists and a big result block are not shown */
   .rp-note {
-    min-height: 22px;
     margin-top: 10px;
     text-align: center;
     font-size: 14px;
@@ -1490,6 +1483,7 @@
     color: #a7a9b3;
     line-height: 1.5;
   }
+  .rp-note:empty { display: none; }
 
   @media (prefers-reduced-motion: reduce) {
     .tile.first::after, .tile.first.first-reveal::after { animation: none; }
@@ -1502,7 +1496,7 @@
     .mana-num.pop, .storm-num.pop, .mana-life-num.pop { animation: none; }
     #exOverlay.open { animation: none; }
     .sticker-card.dealt { animation: none; }
-    .rp-result.decided.settled { animation: none; }
+    .rp-chip.result-settled { animation: none; }
     .rp-chip { transition: none; }
     .dice-result.settled .r-value {
       color: #5eead4;
@@ -1596,12 +1590,10 @@
         <div class="rp-toggle-row">
           <div class="grow">
             <div class="label">プレイヤー全員からランダム</div>
-            <div class="desc">選択するプレイヤーも含め、脱落していない全員が候補</div>
           </div>
           <button type="button" class="switch" id="rpAllSwitch" role="switch" aria-checked="false" aria-label="プレイヤー全員からランダム"></button>
         </div>
-        <div class="rp-result" id="rpResult" aria-live="polite"></div>
-        <div class="rp-note" id="rpNote"></div>
+        <div class="rp-note" id="rpNote" aria-live="polite"></div>
         <button type="button" class="ex-primary-btn" id="rpDraw">ランダムに選ぶ</button>
       </section>
     </div>
@@ -2430,25 +2422,27 @@
   // the five colours as mana-symbol discs in wheel order (W top,
   // then U B R G clockwise), each with its symbol's glyph — sun,
   // drop, skull, flame, tree — so it reads as mana at a glance and
-  // cannot be mistaken for the EX sparkles
+  // cannot be mistaken for the EX sparkles. Monochrome (white
+  // discs, black glyphs) like the other menu icons, so it does
+  // not stand out as the only coloured one
   var ICON_MANA = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-    '<circle cx="12" cy="5.1" r="3.3" fill="#f7f3ce"/>' +
-    '<g stroke="#7a6414" stroke-width="1" stroke-linecap="round" fill="none">' +
+    '<circle cx="12" cy="5.1" r="3.3" fill="#fff"/>' +
+    '<g stroke="#111" stroke-width="1" stroke-linecap="round" fill="none">' +
       '<circle cx="12" cy="5.1" r="1.15"/>' +
       '<path d="M12 2.8v.6M12 6.8v.6M9.7 5.1h.6M13.7 5.1h.6' +
       'M13.2 3.9l.43-.43M10.8 3.9l-.43-.43M13.2 6.3l.43.43M10.8 6.3l-.43.43"/></g>' +
-    '<circle cx="18.56" cy="9.87" r="3.3" fill="#1b6ac9"/>' +
-    '<path d="M18.56 7.8Q20.1 9.7 20.1 10.8a1.54 1.54 0 1 1-3.08 0Q17.02 9.7 18.56 7.8Z" fill="#fff"/>' +
-    '<circle cx="16.06" cy="17.58" r="3.3" fill="#3a3340" stroke="rgba(255,255,255,.4)" stroke-width=".7"/>' +
-    '<circle cx="16.06" cy="17.35" r="1.55" fill="#fff"/>' +
-    '<rect x="15.36" y="18.55" width="1.4" height=".95" rx=".3" fill="#fff"/>' +
-    '<circle cx="15.5" cy="17.35" r=".34" fill="#3a3340"/>' +
-    '<circle cx="16.62" cy="17.35" r=".34" fill="#3a3340"/>' +
-    '<circle cx="7.94" cy="17.58" r="3.3" fill="#d63a2a"/>' +
-    '<path d="M7.94 15.55Q9.32 17.15 9.17 18.42a1.26 1.36 0 1 1-2.46 0Q6.58 17.5 7.3 16.68Q7.36 17.38 7.8 17.6Q7.68 16.48 7.94 15.55Z" fill="#fff"/>' +
-    '<circle cx="5.44" cy="9.87" r="3.3" fill="#2e9e4f"/>' +
-    '<path d="M5.44 7.85 7.12 10.65H3.76Z" fill="#fff"/>' +
-    '<rect x="5.14" y="10.65" width=".6" height="1.15" fill="#fff"/>' +
+    '<circle cx="18.56" cy="9.87" r="3.3" fill="#fff"/>' +
+    '<path d="M18.56 7.8Q20.1 9.7 20.1 10.8a1.54 1.54 0 1 1-3.08 0Q17.02 9.7 18.56 7.8Z" fill="#111"/>' +
+    '<circle cx="16.06" cy="17.58" r="3.3" fill="#fff"/>' +
+    '<circle cx="16.06" cy="17.35" r="1.55" fill="#111"/>' +
+    '<rect x="15.36" y="18.55" width="1.4" height=".95" rx=".3" fill="#111"/>' +
+    '<circle cx="15.5" cy="17.35" r=".34" fill="#fff"/>' +
+    '<circle cx="16.62" cy="17.35" r=".34" fill="#fff"/>' +
+    '<circle cx="7.94" cy="17.58" r="3.3" fill="#fff"/>' +
+    '<path d="M7.94 15.55Q9.32 17.15 9.17 18.42a1.26 1.36 0 1 1-2.46 0Q6.58 17.5 7.3 16.68Q7.36 17.38 7.8 17.6Q7.68 16.48 7.94 15.55Z" fill="#111"/>' +
+    '<circle cx="5.44" cy="9.87" r="3.3" fill="#fff"/>' +
+    '<path d="M5.44 7.85 7.12 10.65H3.76Z" fill="#111"/>' +
+    '<rect x="5.14" y="10.65" width=".6" height="1.15" fill="#111"/>' +
     '</svg>';
 
   function panelTop(title) {
@@ -3053,9 +3047,8 @@
     }
 
     var board = document.getElementById("rpBoard");
-    board.classList.toggle("dim", rpAll);
     document.getElementById("rpSourceLabel").textContent = rpAll
-      ? "プレイヤー（脱落していない全員が候補）"
+      ? "プレイヤー"
       : "選択するプレイヤー（この人以外から選ぶ）";
     board.innerHTML = SLOTS[state.count].map(function (slot) {
       var p = slot.player;
@@ -3064,13 +3057,15 @@
         (out ? " out" : "") +
         (!rpAll && rpSource === p ? " source" : "") +
         (rpResult === p ? " result" : "");
-      var tag = out ? "脱落" : "選択中";
+      var tag = out ? "脱落" : (rpResult === p ? "結果" : "選択中");
       return '<button type="button" class="' + cls + '" data-rp-player="' + p + '"' +
         ' style="--chip:' + slot.color + '"' +
         ((out || rpAll) ? " disabled" : "") +
         ' aria-pressed="' + (!rpAll && rpSource === p) + '"' +
         ' aria-label="' + nameOf(p) + "、ライフ" + state.players[p].life +
-          (out ? "、脱落" : "") + '">' +
+          (out ? "、脱落" :
+            rpResult === p ? "、抽選結果" :
+            (!rpAll && rpSource === p) ? "、選択中" : "") + '">' +
         '<span class="rp-tag">' + tag + "</span>" +
         '<span class="rp-life">' + state.players[p].life + "</span>" +
         '<span class="rp-name">' + slot.colorName + "</span></button>";
@@ -3088,39 +3083,21 @@
       .setAttribute("aria-checked", rpAll);
 
     var candidates = rpCandidates();
-    var resultEl = document.getElementById("rpResult");
     var noteEl = document.getElementById("rpNote");
     var drawBtn = document.getElementById("rpDraw");
 
-    if (rpResult !== null) {
-      resultEl.className = "rp-result decided";
-      resultEl.style.background = colorOf(rpResult);
-      resultEl.innerHTML =
-        '<span class="rp-result-name">' + nameOf(rpResult) + "</span>" +
-        '<span class="rp-result-sub">ライフ ' +
-          state.players[rpResult].life + "</span>";
-    } else {
-      resultEl.className = "rp-result";
-      resultEl.style.background = "";
-      resultEl.innerHTML =
-        '<span class="rp-result-name">？</span>';
-    }
-
+    // the note is guidance for when a draw cannot run yet, not a
+    // candidate list; the result shows on the chip itself
     if (!rpAll && rpSource === null) {
       noteEl.textContent = "まず、選択するプレイヤーを選んでください";
       drawBtn.disabled = true;
     } else if (candidates.length === 0) {
       noteEl.textContent = rpAll
-        ? "候補がいません（全員脱落しています）"
-        : "候補がいません（対戦相手は全員脱落しています）";
+        ? "選べるプレイヤーがいません（全員脱落しています）"
+        : "選べるプレイヤーがいません（対戦相手は全員脱落しています）";
       drawBtn.disabled = true;
-    } else if (candidates.length === 1) {
-      noteEl.textContent = "候補は" + nameOf(candidates[0]) + "だけです";
-      drawBtn.disabled = false;
     } else {
-      noteEl.textContent = "候補：" + candidates.map(function (p) {
-        return slotOf(p).colorName;
-      }).join("・");
+      noteEl.textContent = "";
       drawBtn.disabled = false;
     }
     drawBtn.textContent = rpResult !== null ? "もう一度選ぶ" : "ランダムに選ぶ";
@@ -3131,14 +3108,14 @@
     if (candidates.length === 0 || rpTimer) return;
     var chosen = candidates[Math.floor(Math.random() * candidates.length)];
     var drawBtn = document.getElementById("rpDraw");
-    var resultEl = document.getElementById("rpResult");
-    var noteEl = document.getElementById("rpNote");
 
     function settle() {
       stopRpRoulette();
       rpResult = chosen;
       renderRandomPlayer();
-      document.getElementById("rpResult").classList.add("settled");
+      var chip = document.querySelector(
+        '#rpBoard [data-rp-player="' + chosen + '"]');
+      if (chip) chip.classList.add("result-settled");
       vibrate(60);
     }
 
@@ -3146,11 +3123,10 @@
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || candidates.length === 1) { settle(); return; }
 
-    // roulette: highlight hops between the candidate chips (and
-    // the big result block follows), slowing down onto the result
+    // roulette: the gold highlight hops between the candidate
+    // chips, slowing down onto the result
     rpResult = null;
     drawBtn.disabled = true;
-    noteEl.textContent = "抽選中…";
     var chips = {};
     document.querySelectorAll("#rpBoard [data-rp-player]").forEach(function (chip) {
       chips[chip.dataset.rpPlayer] = chip;
@@ -3164,10 +3140,6 @@
       candidates.forEach(function (c) {
         if (chips[c]) chips[c].classList.toggle("rolling", c === p);
       });
-      resultEl.className = "rp-result decided";
-      resultEl.style.background = colorOf(p);
-      resultEl.innerHTML =
-        '<span class="rp-result-name">' + nameOf(p) + "</span>";
       vibrate(6);
       steps++;
       idx++;
