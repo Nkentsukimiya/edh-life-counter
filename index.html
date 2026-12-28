@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="EDHライフカウンター" />
-<meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、統率者税、毒、先手決めに対応。" />
+<meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、統率者税、毒、マナ／ストーム、先手決めに対応。" />
 <link rel="icon" href="data:," />
 <title>EDHライフカウンター</title>
 <style>
@@ -887,94 +887,228 @@
   }
   .cmd-back:active { background: #e5ae00; transform: scale(.97); }
 
-  /* ---------- life history (full screen) ---------- */
-  #historyOverlay {
+  /* ---------- mana / storm overlay ---------- */
+  /* Nearly full screen: the board peeks out at the edges, life chips
+     sit in the corners matching each player's seat, the 2x3 mana
+     grid fills the middle and the storm row sits above the bottom
+     chips. Counts are ephemeral — closing clears them (see JS). */
+  #manaOverlay {
     position: absolute; inset: 0;
     z-index: 30;
     display: none;
-    flex-direction: column;
-    background: #000;
-    touch-action: auto;
+    align-items: stretch;
+    justify-content: center;
+    padding: calc(var(--safe-top) + 8px) 8px calc(8px + var(--bottom-padding, 0px));
+    background: rgba(0,0,0,.45);
+    touch-action: manipulation;
   }
-  #historyOverlay.open { display: flex; animation: histIn .22s ease; }
-  @keyframes histIn {
+  #manaOverlay.open { display: flex; animation: manaIn .2s ease; }
+  @keyframes manaIn {
     from { opacity: 0; transform: translateY(14px); }
     to { opacity: 1; transform: none; }
   }
-  .hist-head {
-    position: relative;
-    z-index: 2;
+  .mana-panel {
+    width: min(100%, 820px);
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #121218;
+    color: #f2f2f4;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 26px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.65);
+    padding: clamp(10px, 2.2dvh, 18px) clamp(12px, 3vw, 20px);
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
-    background: #101014;
-    border-bottom: 1px solid rgba(255,255,255,.28);
+    flex-direction: column;
+    gap: clamp(8px, 1.6dvh, 14px);
   }
-  .hist-title { font-size: 17px; font-weight: 800; letter-spacing: .1em; }
-  .hist-head button {
-    width: 46px; height: 46px;
+  .mana-head {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    min-height: 40px;
+    flex: none;
+  }
+  .mana-title {
+    text-align: center;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-indent: .14em;
+  }
+  .mana-close {
+    width: 44px; height: 44px;
     border: none; border-radius: 50%;
     background: transparent;
     color: #fff;
     display: flex; align-items: center; justify-content: center;
     padding: 0;
+    touch-action: manipulation;
   }
-  .hist-head button:active { background: rgba(255,255,255,.14); }
-  .hist-head svg { width: 29px; height: 29px; }
-  .hist-scroll {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
+  .mana-close:active { background: rgba(255,255,255,.12); }
+  .mana-close svg { width: 26px; height: 26px; }
+
+  /* life chips in the seat corners: left half -1, right half +1 */
+  .mana-life-row {
+    display: flex;
+    justify-content: space-between;
+    flex: none;
   }
-  .hist-body { position: relative; min-height: 100%; }
-  .hist-bg { position: absolute; inset: 0; display: grid; }
-  .hist-col-bg {
-    background: linear-gradient(rgba(0,0,0,.58), rgba(0,0,0,.58)), var(--col);
-  }
-  .hist-col-bg + .hist-col-bg { border-left: 2px solid rgba(255,255,255,.85); }
-  .hist-rows {
+  .mana-life-row.single { justify-content: center; }
+  .mana-life {
     position: relative;
-    padding: 16px 0 calc(28px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    width: 37%;
+    height: clamp(68px, 11.5dvh, 98px);
+    border-radius: 18px;
+    background: var(--chip);
+    color: #111;
+    overflow: hidden;
+    flex: none;
+    transition: filter .35s ease;
   }
-  .hist-row { display: grid; }
-  .hist-cell {
-    position: relative;
-    min-height: 88px;
+  .mana-life.defeated { filter: grayscale(1) brightness(.55); }
+  .mana-life-num {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding-bottom: 16px;
+    font-size: clamp(40px, 7.5dvh, 60px);
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .mana-life-num.pop, .mana-num.pop, .storm-num.pop { animation: manaPop .2s ease; }
+  @keyframes manaPop { 40% { transform: scale(1.16); } }
+  .mana-life-half {
+    position: absolute; top: 0; bottom: 0;
+    width: 50%;
+    border: none;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    touch-action: manipulation;
+  }
+  .mana-life-half.minus { left: 0; }
+  .mana-life-half.plus { right: 0; }
+  .mana-life-half:active { background: rgba(0,0,0,.16); }
+  .mana-life-half span {
+    position: absolute;
+    bottom: 5px;
+    font-size: 25px;
+    font-weight: 600;
+    line-height: 1;
+    opacity: .55;
+    pointer-events: none;
+  }
+  .mana-life-half.minus span { left: 20px; }
+  .mana-life-half.plus span { right: 20px; }
+
+  /* mana grid: coloured frame, white face with kanji + count,
+     darker - / + buttons underneath (per the reference card) */
+  .mana-grid {
+    flex: 1 1 auto;
+    min-height: 210px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(3, 1fr);
+    gap: clamp(8px, 1.6dvh, 14px) 12px;
+  }
+  .mana-cell {
+    background: var(--frame);
+    border-radius: 20px;
+    padding: 9px;
     display: flex;
     flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .mana-cell-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    background: #f7f7f5;
+    border-radius: 14px;
+    display: flex;
     align-items: center;
-    padding-top: 8px;
-    color: var(--hist, #fff);
+    justify-content: space-between;
+    padding: 2px 16px 2px 20px;
   }
-  /* short tick from the number out to each column divider */
-  .hist-cell.entry::before,
-  .hist-cell.entry::after {
-    content: "";
-    position: absolute;
-    top: 27px;
-    width: 16px; height: 2px;
-    background: rgba(255,255,255,.8);
+  .mana-kanji {
+    color: var(--ink);
+    font-size: clamp(32px, 6.2dvh, 56px);
+    font-weight: 800;
+    line-height: 1;
   }
-  .hist-cell.entry::before { left: 0; }
-  .hist-cell.entry::after { right: 0; }
-  .hist-cell.entry:first-child::before { display: none; }
-  .hist-cell.entry:last-child::after { display: none; }
-  .hist-num {
-    font-size: 38px;
-    font-weight: 300;
+  .mana-num {
+    display: inline-block;
+    color: #16161a;
+    font-size: clamp(38px, 7.2dvh, 62px);
+    font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
-  .hist-cell svg { width: 23px; height: 23px; fill: currentColor; margin-top: 6px; }
-  .hist-cell.latest .hist-num {
-    font-weight: 700;
-    text-shadow: 0 0 16px currentColor;
+  .mana-num.zero { opacity: .26; }
+  .mana-num.big { font-size: clamp(30px, 5.6dvh, 48px); }
+  .mana-cell-btns { display: flex; gap: 8px; flex: none; }
+  .mana-step {
+    flex: 1;
+    height: clamp(36px, 5.8dvh, 46px);
+    border: none;
+    border-radius: 11px;
+    background: var(--btn);
+    color: #fff;
+    font-size: 27px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0;
+    touch-action: manipulation;
   }
-  .hist-cell.latest svg { filter: drop-shadow(0 0 7px currentColor); }
+  .mana-step:active { filter: brightness(1.25); }
+  .mana-step.dim, .storm-step.dim { opacity: .38; }
+
+  /* storm counter */
+  .storm-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #251c40;
+    border: 1.5px solid #8b6fd6;
+    border-radius: 18px;
+    padding: 8px 14px;
+  }
+  .storm-label {
+    margin-right: auto;
+    color: #c9b3ff;
+    font-size: clamp(19px, 5vw, 23px);
+    font-weight: 800;
+    letter-spacing: .12em;
+    white-space: nowrap;
+  }
+  .storm-step {
+    width: clamp(62px, 17vw, 92px);
+    height: clamp(48px, 7.5dvh, 56px);
+    border: none;
+    border-radius: 13px;
+    background: #171126;
+    color: #fff;
+    font-size: 29px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0;
+    flex: none;
+    touch-action: manipulation;
+  }
+  .storm-step:active { background: #2c1e52; }
+  .storm-num {
+    display: inline-block;
+    min-width: clamp(64px, 18vw, 96px);
+    text-align: center;
+    font-size: clamp(38px, 6.8dvh, 56px);
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .storm-num.big { font-size: clamp(30px, 5.4dvh, 44px); }
 
   @media (prefers-reduced-motion: reduce) {
     .tile.first::after, .tile.first.first-reveal::after { animation: none; }
@@ -983,7 +1117,8 @@
     #banner.show { animation: none; }
     #banner .dir-arrow.cw, #banner .dir-arrow.ccw { animation: none; }
     .dice-result.settled, .dice-result.settled .r-value { animation: none; }
-    #historyOverlay.open { animation: none; }
+    #manaOverlay.open { animation: none; }
+    .mana-num.pop, .storm-num.pop, .mana-life-num.pop { animation: none; }
     .dice-result.settled .r-value {
       color: #5eead4;
       text-shadow: 0 0 16px rgba(45,212,191,.8);
@@ -1015,22 +1150,27 @@
     <div class="sheet" id="settingsSheet"></div>
   </div>
 
-  <!-- life history -->
-  <div id="historyOverlay" role="dialog" aria-modal="true" aria-label="ライフ履歴">
-    <div class="hist-head">
-      <button type="button" id="histBack" aria-label="メニューに戻る">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7"/></svg>
-      </button>
-      <span class="hist-title">履歴</span>
-      <button type="button" id="histClose" aria-label="閉じる">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
-      </button>
-    </div>
-    <div class="hist-scroll" id="histScroll">
-      <div class="hist-body" id="histBody"></div>
+  <!-- mana pool + storm counter (counts clear on close) -->
+  <div id="manaOverlay" role="dialog" aria-modal="true" aria-label="マナとストーム">
+    <div class="mana-panel">
+      <div class="mana-head">
+        <span></span>
+        <span class="mana-title">マナ</span>
+        <button type="button" class="mana-close" id="manaClose" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+      </div>
+      <div class="mana-life-row" id="manaLifeTop"></div>
+      <div class="mana-grid" id="manaGrid"></div>
+      <div class="storm-row">
+        <span class="storm-label">ストーム</span>
+        <button type="button" class="storm-step dim" id="stormMinus" aria-label="ストームを1減らす">−</button>
+        <span class="storm-num" id="stormNum" role="img" aria-label="ストーム 0">0</span>
+        <button type="button" class="storm-step" id="stormPlus" aria-label="ストームを1増やす">+</button>
+      </div>
+      <div class="mana-life-row" id="manaLifeBottom"></div>
     </div>
   </div>
-
 </div>
 
 <script>
@@ -1053,15 +1193,15 @@
   // derive from rot, so they follow.
   var SLOTS = {
     4: [
-      { player: 0, rot:  90, color: "#12919e", colorName: "青緑", hist: "#25c6da" },
-      { player: 1, rot: -90, color: "#ffc61a", colorName: "黄色", hist: "#ffc61a" },
-      { player: 2, rot:  90, color: "#f24949", colorName: "赤", hist: "#ff5c5c" },
-      { player: 3, rot: -90, color: "#79c142", colorName: "緑", hist: "#8fd94f" }
+      { player: 0, rot:  90, color: "#12919e", colorName: "青緑" },
+      { player: 1, rot: -90, color: "#ffc61a", colorName: "黄色" },
+      { player: 2, rot:  90, color: "#f24949", colorName: "赤" },
+      { player: 3, rot: -90, color: "#79c142", colorName: "緑" }
     ],
     3: [
-      { player: 0, rot:  90, color: "#12919e", colorName: "青緑", hist: "#25c6da" },
-      { player: 1, rot: -90, color: "#12b76a", colorName: "緑", hist: "#2ee59d" },
-      { player: 2, rot:   0, color: "#ff9f1c", colorName: "オレンジ", hist: "#ffab2e", span2: true }
+      { player: 0, rot:  90, color: "#12919e", colorName: "青緑" },
+      { player: 1, rot: -90, color: "#12b76a", colorName: "緑" },
+      { player: 2, rot:   0, color: "#ff9f1c", colorName: "オレンジ", span2: true }
     ]
   };
   // seat order around the table, clockwise as seen from above
@@ -1094,9 +1234,6 @@
       timerMinutes: 60,
       first: null,
       direction: null, // 'cw' | 'ccw'
-      // life history: one entry per moment life changed, each a list
-      // of [player, lifeAfter] pairs (simultaneous changes share an entry)
-      history: [[[0, 40], [1, 40], [2, 40], [3, 40]]],
       players: [freshPlayer(40), freshPlayer(40), freshPlayer(40), freshPlayer(40)]
     };
   }
@@ -1112,6 +1249,14 @@
   var sheetRot = 0;
   var restartArmed = false;
   var choosing = false;
+  // mana / storm counts live only while the overlay is open:
+  // opening starts from zero and closing clears them again
+  var manaOpen = false;
+  var manaCounts = [0, 0, 0, 0, 0, 0];
+  var stormCount = 0;
+  var manaLifeEls = {}; // player -> { chip, num } while overlay open
+  var manaNumEls = [];
+  var manaMinusEls = [];
 
   function load() {
     try {
@@ -1149,25 +1294,6 @@
         fp.tax = typeof p.tax === "number" ? Math.max(0, Math.round(p.tax)) : 0;
         fp.cmdHeal = p.cmdHeal && typeof p.cmdHeal === "object" ? p.cmdHeal : {};
         d.players[i] = fp;
-      }
-      d.history = [];
-      if (Array.isArray(s.history)) {
-        s.history.forEach(function (ev) {
-          if (!Array.isArray(ev)) return;
-          var pairs = ev.filter(function (pair) {
-            return Array.isArray(pair) &&
-              typeof pair[0] === "number" && pair[0] >= 0 && pair[0] < 4 &&
-              typeof pair[1] === "number";
-          }).map(function (pair) { return [pair[0], pair[1]]; });
-          if (pairs.length) d.history.push(pairs);
-        });
-        d.history = d.history.slice(-1000);
-      }
-      if (!d.history.length) {
-        // saved before history existed: start from the current totals
-        var base = [];
-        for (var j = 0; j < d.count; j++) base.push([j, d.players[j].life]);
-        d.history = [base];
       }
       return d;
     } catch (e) {
@@ -1507,23 +1633,8 @@
     }, 1300);
   }
 
-  function recordLife(changes) {
-    if (!changes.length) return;
-    if (!Array.isArray(state.history)) state.history = [];
-    state.history.push(changes);
-    if (state.history.length > 1000) {
-      state.history.splice(0, state.history.length - 1000);
-    }
-  }
-  function initialHistory() {
-    return [activePlayers().map(function (p) {
-      return [p, state.players[p].life];
-    })];
-  }
-
   function changeLife(player, amount) {
     state.players[player].life += amount;
-    recordLife([[player, state.players[player].life]]);
     showDelta(player, amount);
     var lifeEl = tileEls[player] && tileEls[player].querySelector(".life");
     if (lifeEl) {
@@ -1635,19 +1746,15 @@
   function runAction(player, key) {
     pushUndo();
     var opponents = activePlayers().filter(function (o) { return o !== player && !isOut(o); });
-    var changes = [];
     opponents.forEach(function (o) {
       state.players[o].life -= 1;
-      changes.push([o, state.players[o].life]);
       showDelta(o, -1);
     });
     var gain = key === "extort" ? opponents.length : key === "drain" ? 1 : 0;
     if (gain > 0) {
       state.players[player].life += gain;
-      changes.push([player, state.players[player].life]);
       showDelta(player, gain);
     }
-    recordLife(changes);
     vibrate(25);
     update();
     save();
@@ -1766,6 +1873,7 @@
       }
     });
     if (cmdMode !== null) renderCmdViews();
+    if (manaOpen) syncManaLives();
     updateBanner();
   }
 
@@ -1831,7 +1939,7 @@
   var settingsOverlay = document.getElementById("settingsOverlay");
   var menuSheet = document.getElementById("menuSheet");
   var settingsSheet = document.getElementById("settingsSheet");
-  var historyOverlay = document.getElementById("historyOverlay");
+  var manaOverlay = document.getElementById("manaOverlay");
 
   function fitSheet(sheet, rot) {
     sheetRot = rot;
@@ -1857,7 +1965,7 @@
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
-      if (historyOverlay.classList.contains("open")) { closeHistory(); return; }
+      if (manaOpen) { closeMana(); return; }
       closeOverlay(menuOverlay); closeOverlay(settingsOverlay);
       if (cmdMode !== null) exitCommander();
     }
@@ -1876,7 +1984,7 @@
   var ICON_TIMER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5h4"/><path d="M12 5.5v2"/><circle cx="12" cy="14" r="7.5"/><path d="M12 10.5V14l2.5 1.8"/></svg>';
   var ICON_CUBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.2" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="8.2" cy="15.8" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="15.8" r="1.5" fill="currentColor" stroke="none"/></svg>';
   var ICON_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7"/></svg>';
-  var ICON_HISTORY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>';
+  var ICON_MANA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8Z"/></svg>';
 
   function panelTop(title) {
     return '<div class="sheet-top">' +
@@ -1907,8 +2015,8 @@
           "<span>タイマー</span></button>" +
         '<button type="button" class="icon-action" id="mDice">' + ICON_CUBE +
           "<span>ダイス</span></button>" +
-        '<button type="button" class="icon-action" id="mHistory">' + ICON_HISTORY +
-          "<span>履歴</span></button>" +
+        '<button type="button" class="icon-action" id="mMana">' + ICON_MANA +
+          "<span>マナ</span></button>" +
         '<button type="button" class="icon-action" id="mUndo"' + (undoStack.length ? "" : " disabled") + ">" + ICON_UNDO +
           "<span>戻る</span></button>" +
       "</div>" +
@@ -1947,7 +2055,7 @@
     });
     menuSheet.querySelector("#mTimer").addEventListener("click", function () { renderMenu("timer"); });
     menuSheet.querySelector("#mDice").addEventListener("click", function () { renderMenu("dice"); });
-    menuSheet.querySelector("#mHistory").addEventListener("click", function () { openHistory(); });
+    menuSheet.querySelector("#mMana").addEventListener("click", function () { openMana(); });
     menuSheet.querySelector("#mUndo").addEventListener("click", function () {
       if (!undoStack.length) return;
       cmdMode = null;
@@ -1973,16 +2081,6 @@
         state.first = null;
         state.direction = null;
         delete banner.dataset.visible;
-        var seen = {};
-        (state.history || []).forEach(function (ev) {
-          ev.forEach(function (pair) { seen[pair[0]] = true; });
-        });
-        var missing = activePlayers().filter(function (pl) { return !seen[pl]; });
-        if (missing.length) {
-          recordLife(missing.map(function (pl) {
-            return [pl, state.players[pl].life];
-          }));
-        }
         save();
         buildBoard();
         renderMenu("main");
@@ -2133,52 +2231,228 @@
       if (diceSides) rollDice(diceSides);
     });
   }
-  /* ----- life history ----- */
+  /* ----- mana pool + storm counter ----- */
 
   var ICON_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
 
-  function renderHistory() {
+  // WUBRG + colourless, in the reference card's 2x3 arrangement
+  // (white blue / black red / green colourless) and its colours:
+  // frame, kanji ink, and the darker shade for the - / + buttons.
+  var MANA_DEFS = [
+    { label: "白", frame: "#e8b93b", ink: "#d9a92e", btn: "#9c7c26" },
+    { label: "青", frame: "#87a9d4", ink: "#6f9bd0", btn: "#55779f" },
+    { label: "黒", frame: "#a678c9", ink: "#9668bd", btn: "#77579c" },
+    { label: "赤", frame: "#f08084", ink: "#ee656c", btn: "#b34e55" },
+    { label: "緑", frame: "#74d84f", ink: "#4fb53a", btn: "#429636" },
+    { label: "無", frame: "#b5b5b5", ink: "#a3a3a3", btn: "#787878" }
+  ];
+  var COUNT_MAX = 999;
+
+  // Tap steps once; holding repeats after a short delay, so a big
+  // pool (or a long storm turn) does not need dozens of taps.
+  // Keyboard activation comes through click, pointer taps through
+  // pointerdown — the timestamp keeps the two from double-firing.
+  function attachRepeat(btn, step) {
+    var timer = null, iv = null, activeId = null, lastPointerAt = 0;
+    function stop() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (iv) { clearInterval(iv); iv = null; }
+      activeId = null;
+    }
+    btn.addEventListener("pointerdown", function (e) {
+      if (activeId !== null) return;
+      e.preventDefault();
+      activeId = e.pointerId;
+      lastPointerAt = Date.now();
+      try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+      step();
+      vibrate(8);
+      timer = setTimeout(function () {
+        timer = null;
+        iv = setInterval(step, 85);
+      }, 420);
+    });
+    function end(e) {
+      if (e.pointerId !== activeId) return;
+      lastPointerAt = Date.now();
+      stop();
+    }
+    btn.addEventListener("pointerup", end);
+    btn.addEventListener("pointercancel", end);
+    btn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    btn.addEventListener("click", function () {
+      if (Date.now() - lastPointerAt < 800) return;
+      step();
+      vibrate(8);
+    });
+  }
+
+  function popEl(el) {
+    if (!el) return;
+    el.classList.remove("pop");
+    void el.offsetWidth;
+    el.classList.add("pop");
+  }
+
+  function renderMana() {
+    MANA_DEFS.forEach(function (def, i) {
+      var num = manaNumEls[i];
+      if (num) {
+        num.textContent = manaCounts[i];
+        num.classList.toggle("zero", manaCounts[i] === 0);
+        num.classList.toggle("big", manaCounts[i] >= 100);
+        num.setAttribute("aria-label", def.label + "マナ " + manaCounts[i]);
+      }
+      if (manaMinusEls[i]) {
+        manaMinusEls[i].classList.toggle("dim", manaCounts[i] === 0);
+      }
+    });
+    var stormNum = document.getElementById("stormNum");
+    if (stormNum) {
+      stormNum.textContent = stormCount;
+      stormNum.classList.toggle("big", stormCount >= 100);
+      stormNum.setAttribute("aria-label", "ストーム " + stormCount);
+    }
+    var stormMinus = document.getElementById("stormMinus");
+    if (stormMinus) stormMinus.classList.toggle("dim", stormCount === 0);
+    if (manaOpen) syncManaLives();
+  }
+
+  function stepMana(i, d) {
+    var next = Math.min(COUNT_MAX, Math.max(0, manaCounts[i] + d));
+    if (next === manaCounts[i]) return;
+    manaCounts[i] = next;
+    renderMana();
+    popEl(manaNumEls[i]);
+  }
+  function stepStorm(d) {
+    var next = Math.min(COUNT_MAX, Math.max(0, stormCount + d));
+    if (next === stormCount) return;
+    stormCount = next;
+    renderMana();
+    popEl(document.getElementById("stormNum"));
+  }
+
+  // Life chips mirror the board layout: top row is the two top
+  // seats, bottom row the two bottom seats. In a 3-player game the
+  // bottom seat spans the board, so its chip sits centred and the
+  // empty corners stay empty. Left half -1, right half +1, going
+  // through changeLife so undo / defeat / saving all behave as on
+  // the board.
+  function buildManaLives() {
+    var top = document.getElementById("manaLifeTop");
+    var bottom = document.getElementById("manaLifeBottom");
+    top.innerHTML = "";
+    bottom.innerHTML = "";
+    manaLifeEls = {};
     var slots = SLOTS[state.count];
-    var cols = "repeat(" + slots.length + ", 1fr)";
-    var bg = slots.map(function (slot) {
-      return '<div class="hist-col-bg" style="--col:' + slot.color + '"></div>';
-    }).join("");
-    var events = Array.isArray(state.history) ? state.history : [];
-    var rows = events.map(function (ev, i) {
-      var byPlayer = {};
-      ev.forEach(function (pair) { byPlayer[pair[0]] = pair[1]; });
-      var cells = slots.map(function (slot) {
-        if (!(slot.player in byPlayer)) return '<div class="hist-cell"></div>';
-        return '<div class="hist-cell entry' + (i === events.length - 1 ? " latest" : "") +
-          '" style="--hist:' + slot.hist + '" role="img" aria-label="' +
-          nameOf(slot.player) + "のライフ " + byPlayer[slot.player] + '">' +
-          '<span class="hist-num" aria-hidden="true">' + byPlayer[slot.player] + "</span>" +
-          ICON_HEART + "</div>";
-      }).join("");
-      return '<div class="hist-row" style="grid-template-columns:' + cols + '">' + cells + "</div>";
-    }).join("");
-    document.getElementById("histBody").innerHTML =
-      '<div class="hist-bg" style="grid-template-columns:' + cols + '">' + bg + "</div>" +
-      '<div class="hist-rows">' + rows + "</div>";
+    var rows = [
+      { box: top, seats: [slots[0], slots[1]] },
+      { box: bottom, seats: state.count === 4 ? [slots[2], slots[3]] : [slots[2]] }
+    ];
+    bottom.classList.toggle("single", state.count === 3);
+    rows.forEach(function (row) {
+      row.seats.forEach(function (slot) {
+        var p = slot.player;
+        var chip = document.createElement("div");
+        chip.className = "mana-life";
+        chip.style.setProperty("--chip", slot.color);
+        chip.innerHTML =
+          '<button type="button" class="mana-life-half minus" aria-label="' +
+            nameOf(p) + 'のライフを1減らす"><span aria-hidden="true">−</span></button>' +
+          '<button type="button" class="mana-life-half plus" aria-label="' +
+            nameOf(p) + 'のライフを1増やす"><span aria-hidden="true">+</span></button>' +
+          '<div class="mana-life-num" role="img" aria-label="' +
+            nameOf(p) + "のライフ " + state.players[p].life + '">' +
+            state.players[p].life + "</div>";
+        chip.querySelector(".minus").addEventListener("click", function () {
+          pushUndo();
+          changeLife(p, -1);
+          vibrate(8);
+        });
+        chip.querySelector(".plus").addEventListener("click", function () {
+          pushUndo();
+          changeLife(p, 1);
+          vibrate(8);
+        });
+        row.box.appendChild(chip);
+        var num = chip.querySelector(".mana-life-num");
+        num.dataset.value = state.players[p].life;
+        manaLifeEls[p] = { chip: chip, num: num };
+      });
+    });
   }
-  function openHistory() {
-    renderHistory();
-    historyOverlay.classList.add("open");
-    // open already scrolled to the latest entry; scroll up for the past
-    var sc = document.getElementById("histScroll");
-    sc.scrollTop = sc.scrollHeight;
-    requestAnimationFrame(function () { sc.scrollTop = sc.scrollHeight; });
+
+  function syncManaLives() {
+    activePlayers().forEach(function (p) {
+      var els = manaLifeEls[p];
+      if (!els) return;
+      var life = state.players[p].life;
+      els.chip.classList.toggle("defeated",
+        isDefeated(p) && state.players[p].grayout);
+      if (els.num.dataset.value !== String(life)) {
+        els.num.dataset.value = life;
+        els.num.textContent = life;
+        els.num.setAttribute("aria-label", nameOf(p) + "のライフ " + life);
+        popEl(els.num);
+      }
+    });
   }
-  function closeHistory() {
-    historyOverlay.classList.remove("open");
+
+  function resetManaCounts() {
+    manaCounts = [0, 0, 0, 0, 0, 0];
+    stormCount = 0;
   }
-  document.getElementById("histBack").addEventListener("click", function () {
-    closeHistory(); // the menu is still open underneath
-  });
-  document.getElementById("histClose").addEventListener("click", function () {
-    closeHistory();
+  function openMana() {
+    resetManaCounts();
+    buildManaLives();
+    manaOpen = true;
+    renderMana();
     closeOverlay(menuOverlay);
-  });
+    manaOverlay.classList.add("open");
+    vibrate(12);
+  }
+  // Closing discards the counts: floating mana empties between
+  // phases anyway, and the storm count belongs to the turn that
+  // opened the overlay. No reset button, by design.
+  function closeMana() {
+    if (!manaOpen) return;
+    manaOverlay.classList.remove("open");
+    manaOpen = false;
+    resetManaCounts();
+    renderMana();
+    vibrate(12);
+  }
+
+  (function initMana() {
+    var gridEl = document.getElementById("manaGrid");
+    gridEl.innerHTML = MANA_DEFS.map(function (def) {
+      return '<div class="mana-cell" style="--frame:' + def.frame +
+        ";--ink:" + def.ink + ";--btn:" + def.btn + '">' +
+        '<div class="mana-cell-main">' +
+          '<span class="mana-kanji" aria-hidden="true">' + def.label + "</span>" +
+          '<span class="mana-num zero" role="img" aria-label="' +
+            def.label + 'マナ 0">0</span>' +
+        "</div>" +
+        '<div class="mana-cell-btns">' +
+          '<button type="button" class="mana-step minus dim" aria-label="' +
+            def.label + 'マナを1減らす">−</button>' +
+          '<button type="button" class="mana-step plus" aria-label="' +
+            def.label + 'マナを1増やす">+</button>' +
+        "</div></div>";
+    }).join("");
+    manaNumEls = [];
+    manaMinusEls = [];
+    gridEl.querySelectorAll(".mana-cell").forEach(function (cell, i) {
+      manaNumEls[i] = cell.querySelector(".mana-num");
+      manaMinusEls[i] = cell.querySelector(".minus");
+      attachRepeat(cell.querySelector(".minus"), function () { stepMana(i, -1); });
+      attachRepeat(cell.querySelector(".plus"), function () { stepMana(i, 1); });
+    });
+    attachRepeat(document.getElementById("stormMinus"), function () { stepStorm(-1); });
+    attachRepeat(document.getElementById("stormPlus"), function () { stepStorm(1); });
+    document.getElementById("manaClose").addEventListener("click", closeMana);
+  })();
 
   function restartGame() {
     cmdMode = null;
@@ -2188,7 +2462,6 @@
     // back to 0, defeat grayout ON
     state.players = [freshPlayer(state.startLife), freshPlayer(state.startLife),
                      freshPlayer(state.startLife), freshPlayer(state.startLife)];
-    state.history = initialHistory();
     // the timer also goes back to OFF at its initial time. Undo does
     // not restore it: the undo handler keeps the current timer
     // setting, and the remaining time is not part of the snapshot.
@@ -2417,7 +2690,6 @@
     cur[idx] = next;
     rp.cmd[opp] = cur;
     rp.life -= applied;
-    var changes = [[receiver, rp.life]];
     // lifelink: the owner gains life equal to the damage dealt.
     // Corrections (applied < 0) reverse only life actually gained
     // from this commander against this receiver, tracked in cmdHeal,
@@ -2435,11 +2707,9 @@
     if (ownerDelta !== 0) {
       rp.cmdHeal[opp] = heal;
       state.players[opp].life += ownerDelta;
-      changes.push([opp, state.players[opp].life]);
       showDelta(opp, ownerDelta);
     }
     showDelta(receiver, -applied);
-    recordLife(changes);
     vibrate(10);
     save(); update();
   }
@@ -2451,19 +2721,16 @@
       if ((cur[1] || 0) > 0) {
         pushUndo();
         rp.life += cur[1];
-        var changes = [[receiver, rp.life]];
         // the B damage is being undone, so any lifelink life the
         // owner gained from it goes back too
         var heal = rp.cmdHeal && Array.isArray(rp.cmdHeal[opp]) ? rp.cmdHeal[opp].slice() : [0, 0];
         if ((heal[1] || 0) > 0) {
           state.players[opp].life -= heal[1];
-          changes.push([opp, state.players[opp].life]);
           showDelta(opp, -heal[1]);
           heal[1] = 0;
           rp.cmdHeal[opp] = heal;
         }
         showDelta(receiver, cur[1]);
-        recordLife(changes);
         cur[1] = 0;
         rp.cmd[opp] = cur;
       }
