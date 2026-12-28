@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="EDHライフカウンター" />
-<meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、統率者税、毒、マナ／ストーム、先手決めに対応。" />
+<meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、統率者税、毒、マナ／ストーム、先手決め、EX（ステッカーゴブリン）に対応。" />
 <link rel="icon" href="data:," />
 <title>EDHライフカウンター</title>
 <style>
@@ -141,10 +141,12 @@
   }
   .life.pop { animation: pop .22s ease; }
   @keyframes pop { 40% { transform: scale(1.07); } }
+  /* transient ± total at the life number's upper right, clear of
+     the + hint centred on the right half */
   .delta {
     position: absolute;
     left: calc(100% + 10px);
-    bottom: 4px;
+    top: 2px;
     font-size: 30px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -155,18 +157,24 @@
   }
   .delta.show { opacity: .85; }
 
+  /* tap-half hints in the player's own view: left half −1, right
+     half +1 (same left/right as the other counters). They sit at
+     the quarter points rather than the edges so they stay clear
+     of the action buttons on the left, the commander-damage chips
+     on the right and the centred life total; the 132px cap keeps
+     them near the number on the wide 3-player top tiles. */
   .hint {
     position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
+    top: 50%;
+    transform: translate(-50%, -50%);
     font-size: 30px;
     font-weight: 300;
     opacity: .32;
     pointer-events: none;
     line-height: 1;
   }
-  .hint.plus { top: 10px; }
-  .hint.minus { bottom: 26px; }
+  .hint.minus { left: max(27%, calc(50% - 132px)); }
+  .hint.plus { left: min(73%, calc(50% + 132px)); }
   .handle-side {
     position: absolute;
     right: 7px; top: 50%;
@@ -186,9 +194,17 @@
     pointer-events: none;
   }
 
+  /* turn-order badge in the player's upper-left corner. The top
+     inset matches the corner badges opposite, and together with
+     the left inset it keeps the badge clear of the centre gear
+     button on the tiles whose upper-left corner faces the board
+     centre (bottom-left / top-right in 4P, top-right in 3P):
+     the closest corner sits ~38px from the gear's centre, outside
+     its 33px radius. The left inset is load-bearing for the
+     banner spacing — see #banner. */
   .order-badge {
     position: absolute;
-    left: 28px; top: 10px;
+    left: 28px; top: 22px;
     min-width: 34px; height: 34px;
     padding: 0 8px;
     border-radius: 17px;
@@ -210,10 +226,16 @@
      (when shown) sits just left of the commander-tax pill, which
      owns the corner itself. Both work the same way — tap to add,
      long-press to reset to 0 — and both stay dim at 0, turning
-     solid once they hold a count. */
+     solid once they hold a count. The insets are wider than a
+     plain corner hug on purpose: on the tiles whose upper-right
+     corner is the board centre (top-left / bottom-right in 4P,
+     top-left in 3P) the tax pill would otherwise slide under the
+     centre gear button. 26/22 puts its closest corner ~38px from
+     the gear's centre (counting the 3px half-gap between tiles),
+     outside the gear's 33px radius, on every tile alike. */
   .corner-badges {
     position: absolute;
-    right: 16px; top: 12px;
+    right: 26px; top: 22px;
     z-index: 4;
     display: flex;
     align-items: center;
@@ -248,6 +270,9 @@
     box-shadow: 0 2px 10px rgba(0,0,0,.35);
   }
   .tax-badge:active, .poison-badge:active { transform: scale(.95); }
+  /* pop grows away from the corner (and the centre gear beyond it),
+     so the scaled-up pill never reaches under the gear either */
+  .tax-badge, .poison-badge { transform-origin: 100% 0; }
   .tax-badge.pop, .poison-badge.pop { animation: badgePop .22s ease; }
   @keyframes badgePop { 40% { transform: scale(1.14); } }
 
@@ -336,7 +361,10 @@
   .cmd-chips:empty { display: none; }
   .tile.has-poison .cmd-chips,
   .tile.has-many-chips .cmd-chips {
-    top: 64px;
+    /* just below the tax pill (22px inset + 40px pill + 4px gap);
+       the taller poison badge beside it is further left, clear of
+       the right-aligned chips */
+    top: 66px;
     transform: none;
   }
   .cmd-chip-row { display: flex; gap: 5px; }
@@ -1110,6 +1138,198 @@
   }
   .storm-num.big { font-size: clamp(30px, 5.4dvh, 44px); }
 
+  /* ---------- EX (bonus features) overlay ---------- */
+  /* Same nearly-full-screen shell as the mana overlay. The panel
+     always fills the height and the feature sections sit at the
+     top, leaving the rest empty on purpose: more bonus features
+     will be added below the sticker goblin over time. */
+  #exOverlay {
+    position: absolute; inset: 0;
+    z-index: 30;
+    display: none;
+    align-items: stretch;
+    justify-content: center;
+    padding: calc(var(--safe-top) + 8px) 8px calc(8px + var(--bottom-padding, 0px));
+    background: rgba(0,0,0,.45);
+    touch-action: manipulation;
+  }
+  #exOverlay.open { display: flex; animation: manaIn .2s ease; }
+  .ex-panel {
+    width: min(100%, 820px);
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #121218;
+    color: #f2f2f4;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 26px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.65);
+    padding: clamp(10px, 2.2dvh, 18px) clamp(12px, 3vw, 20px);
+    display: flex;
+    flex-direction: column;
+    gap: clamp(8px, 1.6dvh, 14px);
+  }
+  .ex-head {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    min-height: 40px;
+    flex: none;
+  }
+  .ex-title {
+    text-align: center;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: .3em;
+    text-indent: .3em;
+  }
+  .ex-close {
+    width: 44px; height: 44px;
+    border: none; border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+    touch-action: manipulation;
+  }
+  .ex-close:active { background: rgba(255,255,255,.12); }
+  .ex-close svg { width: 26px; height: 26px; }
+
+  /* one bonus feature; future features stack below as siblings */
+  .ex-feature {
+    flex: none;
+    background: #17181d;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 20px;
+    padding: 14px 14px 16px;
+  }
+  .ex-feature-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: .04em;
+  }
+  .ex-feature-desc {
+    font-size: 12.5px;
+    color: #a7a9b3;
+    margin-top: 3px;
+    line-height: 1.45;
+  }
+  /* reserved height so the cards do not jump when the first
+     result lands */
+  .sticker-summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px 0 2px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #a7a9b3;
+    letter-spacing: .06em;
+  }
+  .sticker-summary .sum-num {
+    font-size: 40px;
+    font-weight: 800;
+    line-height: 1;
+    color: #2dd4bf;
+    font-variant-numeric: tabular-nums;
+  }
+  .sticker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(8px, 2.5vw, 16px);
+    max-width: 680px;
+    margin: 6px auto 0;
+  }
+  .sticker-card { min-width: 0; }
+  .sticker-img-wrap {
+    position: relative;
+    aspect-ratio: 488 / 680;
+    border-radius: 4.5% / 3.2%;
+    background: #26272f;
+    overflow: hidden;
+  }
+  .sticker-img-wrap img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .sticker-slot-empty {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 44px;
+    font-weight: 300;
+    color: rgba(255,255,255,.28);
+  }
+  /* the sheet(s) that set this draw's maximum get a teal ring, so
+     the one that decides the mana reads at a glance */
+  .sticker-card.best .sticker-img-wrap {
+    box-shadow: 0 0 0 3px #14b8a6, 0 0 22px rgba(20,184,166,.55);
+  }
+  .sticker-card.dealt { animation: stickerDeal .35s ease both; }
+  .sticker-card.dealt:nth-child(2) { animation-delay: .09s; }
+  .sticker-card.dealt:nth-child(3) { animation-delay: .18s; }
+  @keyframes stickerDeal {
+    from { opacity: 0; transform: translateY(14px) scale(.96); }
+    to { opacity: 1; transform: none; }
+  }
+  .sticker-name {
+    margin-top: 8px;
+    min-height: 2.5em;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: break-word;
+  }
+  .sticker-vowels {
+    margin-top: 5px;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 5px;
+    color: #a7a9b3;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .sticker-vowels .v-num {
+    font-size: 27px;
+    font-weight: 800;
+    line-height: 1;
+    color: #f2f2f4;
+    font-variant-numeric: tabular-nums;
+  }
+  .sticker-card.best .sticker-vowels .v-num { color: #2dd4bf; }
+  .sticker-words {
+    margin-top: 3px;
+    min-height: 2.4em;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #c9cbd4;
+    overflow-wrap: break-word;
+  }
+  .sticker-draw-btn {
+    display: block;
+    width: min(100%, 420px);
+    min-height: 56px;
+    margin: 12px auto 0;
+    border: none;
+    border-radius: 999px;
+    background: #0f766e;
+    color: #fff;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    touch-action: manipulation;
+  }
+  .sticker-draw-btn:active { transform: scale(.97); }
+
   @media (prefers-reduced-motion: reduce) {
     .tile.first::after, .tile.first.first-reveal::after { animation: none; }
     .life.pop { animation: none; }
@@ -1119,6 +1339,8 @@
     .dice-result.settled, .dice-result.settled .r-value { animation: none; }
     #manaOverlay.open { animation: none; }
     .mana-num.pop, .storm-num.pop, .mana-life-num.pop { animation: none; }
+    #exOverlay.open { animation: none; }
+    .sticker-card.dealt { animation: none; }
     .dice-result.settled .r-value {
       color: #5eead4;
       text-shadow: 0 0 16px rgba(45,212,191,.8);
@@ -1169,6 +1391,27 @@
         <button type="button" class="storm-step" id="stormPlus" aria-label="ストームを1増やす">+</button>
       </div>
       <div class="mana-life-row" id="manaLifeBottom"></div>
+    </div>
+  </div>
+
+  <!-- EX: bonus features. Sections stack from the top and the rest
+       of the panel stays empty for features added later. -->
+  <div id="exOverlay" role="dialog" aria-modal="true" aria-label="EX">
+    <div class="ex-panel">
+      <div class="ex-head">
+        <span></span>
+        <span class="ex-title">EX</span>
+        <button type="button" class="ex-close" id="exClose" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+      </div>
+      <section class="ex-feature" aria-label="ステッカーゴブリン">
+        <div class="ex-feature-title">ステッカーゴブリン</div>
+        <div class="ex-feature-desc">最適デッキ10枚からステッカーシートを3枚ランダムに引く</div>
+        <div class="sticker-summary" id="stickerSummary" aria-live="polite"></div>
+        <div class="sticker-grid" id="stickerGrid"></div>
+        <button type="button" class="sticker-draw-btn" id="stickerDraw">3枚引く</button>
+      </section>
     </div>
   </div>
 </div>
@@ -1239,7 +1482,6 @@
   }
 
   var state = load();
-  var undoStack = [];
   var tileEls = {};       // player -> tile element
   var deltaTimers = {};
   var deltaAccum = {};
@@ -1257,6 +1499,11 @@
   var manaLifeEls = {}; // player -> { chip, num } while overlay open
   var manaNumEls = [];
   var manaMinusEls = [];
+  // EX overlay: the last sticker draw stays on screen for the
+  // session, so closing and reopening does not lose the result
+  var exOpen = false;
+  var stickerDrawn = null; // array of 3 deck entries, or null before the first draw
+  var stickerPreloaded = false;
 
   function load() {
     try {
@@ -1302,11 +1549,6 @@
   }
   function save() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-  }
-  function snapshot() { return JSON.parse(JSON.stringify(state)); }
-  function pushUndo() {
-    undoStack.push(snapshot());
-    if (undoStack.length > 60) undoStack.shift();
   }
 
   function activePlayers() {
@@ -1540,18 +1782,19 @@
       var g = {
         x: e.clientX, y: e.clientY,
         t: Date.now(),
-        half: local.y <= 0 ? 1 : -1,
+        // right half of the tile (player's view) is +1, left half
+        // −1; the long-press repeat below reuses this sign (±10)
+        half: local.x >= 0 ? 1 : -1,
         longFired: false,
         swiped: false,
         timer: null,
         repeatTimer: null
       };
       // long press: first ±10 after 650ms, then keep repeating every
-      // 450ms while held. One undo entry covers the whole press.
+      // 450ms while held
       g.timer = setTimeout(function () {
         if (cmdMode !== null) return;
         g.longFired = true;
-        pushUndo();
         changeLife(p, g.half * 10);
         vibrate(35);
         g.repeatTimer = setInterval(function () {
@@ -1606,7 +1849,6 @@
       if (cmdMode !== null) return; // taps don't change life in commander input view
       var dist = Math.hypot(e.clientX - g.x, e.clientY - g.y);
       if (dist < 18 && Date.now() - g.t < 650) {
-        pushUndo();
         changeLife(p, g.half);
         vibrate(8);
       }
@@ -1654,13 +1896,11 @@
     badge.classList.add("pop");
   }
 
-  // Poison counters: tap the round badge +1, long-press resets to
-  // 0 (a mistaken tap is corrected with Undo instead of a − button).
+  // Poison counters: tap the round badge +1, long-press resets to 0.
   function setPoison(player, next) {
     var p = state.players[player];
     next = Math.max(0, next);
     if (next === p.poison) return false;
-    pushUndo();
     p.poison = next;
     vibrate(next > 0 ? 10 : 30);
     update();
@@ -1677,7 +1917,6 @@
     var pl = state.players[player];
     next = Math.max(0, next);
     if (next === (pl.tax || 0)) return false;
-    pushUndo();
     pl.tax = next;
     vibrate(next > 0 ? 12 : 30);
     update();
@@ -1744,7 +1983,6 @@
   }
 
   function runAction(player, key) {
-    pushUndo();
     var opponents = activePlayers().filter(function (o) { return o !== player && !isOut(o); });
     opponents.forEach(function (o) {
       state.players[o].life -= 1;
@@ -1940,6 +2178,7 @@
   var menuSheet = document.getElementById("menuSheet");
   var settingsSheet = document.getElementById("settingsSheet");
   var manaOverlay = document.getElementById("manaOverlay");
+  var exOverlay = document.getElementById("exOverlay");
 
   function fitSheet(sheet, rot) {
     sheetRot = rot;
@@ -1966,6 +2205,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       if (manaOpen) { closeMana(); return; }
+      if (exOpen) { closeEx(); return; }
       closeOverlay(menuOverlay); closeOverlay(settingsOverlay);
       if (cmdMode !== null) exitCommander();
     }
@@ -1979,7 +2219,7 @@
 
   var ICON_DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12,2.5 20,7 20,17 12,21.5 4,17 4,7"/><polygon points="12,7.5 16,15 8,15"/></svg>';
   var ICON_RESTART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4.5h-4.5"/></svg>';
-  var ICON_UNDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.5 4.5 9.5l4 4"/><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3"/></svg>';
+  var ICON_EX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.5 12.3 9.2 18 11 12.3 12.8 10.5 18.5 8.7 12.8 3 11 8.7 9.2Z"/><path d="M18.6 15.4l.8 2.3 2.3.8-2.3.8-.8 2.3-.8-2.3-2.3-.8 2.3-.8Z"/></svg>';
   var ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
   var ICON_TIMER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5h4"/><path d="M12 5.5v2"/><circle cx="12" cy="14" r="7.5"/><path d="M12 10.5V14l2.5 1.8"/></svg>';
   var ICON_CUBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.2" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="8.2" cy="15.8" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="15.8" r="1.5" fill="currentColor" stroke="none"/></svg>';
@@ -2017,8 +2257,8 @@
           "<span>ダイス</span></button>" +
         '<button type="button" class="icon-action" id="mMana">' + ICON_MANA +
           "<span>マナ</span></button>" +
-        '<button type="button" class="icon-action" id="mUndo"' + (undoStack.length ? "" : " disabled") + ">" + ICON_UNDO +
-          "<span>戻る</span></button>" +
+        '<button type="button" class="icon-action" id="mEx">' + ICON_EX +
+          "<span>EX</span></button>" +
       "</div>" +
       '<div class="row"><div class="grow"><div class="label">人数</div></div>' +
         '<div class="seg" role="group" aria-label="人数">' +
@@ -2049,34 +2289,17 @@
         }, 3000);
         return;
       }
-      pushUndo();
       restartGame();
       closeOverlay(menuOverlay);
     });
     menuSheet.querySelector("#mTimer").addEventListener("click", function () { renderMenu("timer"); });
     menuSheet.querySelector("#mDice").addEventListener("click", function () { renderMenu("dice"); });
     menuSheet.querySelector("#mMana").addEventListener("click", function () { openMana(); });
-    menuSheet.querySelector("#mUndo").addEventListener("click", function () {
-      if (!undoStack.length) return;
-      cmdMode = null;
-      var prev = undoStack.pop();
-      var countChanged = prev.count !== state.count;
-      // undo is for the game, not the timer: keep its current setting
-      prev.timerOn = state.timerOn;
-      prev.timerMinutes = state.timerMinutes;
-      state = prev;
-      delete banner.dataset.visible;
-      save();
-      if (countChanged) buildBoard(); else update();
-      updateCenterBtn();
-      closeOverlay(menuOverlay);
-      vibrate(15);
-    });
+    menuSheet.querySelector("#mEx").addEventListener("click", function () { openEx(); });
     menuSheet.querySelectorAll("[data-count]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var n = Number(btn.dataset.count);
         if (n === state.count) return;
-        pushUndo();
         state.count = n;
         state.first = null;
         state.direction = null;
@@ -2337,8 +2560,7 @@
   // seats, bottom row the two bottom seats. In a 3-player game the
   // bottom seat spans the board, so its chip sits centred and the
   // empty corners stay empty. Left half -1, right half +1, going
-  // through changeLife so undo / defeat / saving all behave as on
-  // the board.
+  // through changeLife so defeat / saving behave as on the board.
   function buildManaLives() {
     var top = document.getElementById("manaLifeTop");
     var bottom = document.getElementById("manaLifeBottom");
@@ -2366,12 +2588,10 @@
             nameOf(p) + "のライフ " + state.players[p].life + '">' +
             state.players[p].life + "</div>";
         chip.querySelector(".minus").addEventListener("click", function () {
-          pushUndo();
           changeLife(p, -1);
           vibrate(8);
         });
         chip.querySelector(".plus").addEventListener("click", function () {
-          pushUndo();
           changeLife(p, 1);
           vibrate(8);
         });
@@ -2454,6 +2674,110 @@
     document.getElementById("manaClose").addEventListener("click", closeMana);
   })();
 
+  /* ----- EX: bonus features ----- */
+
+  // The optimal 10-sheet sticker deck for ____ Goblin: the sheets
+  // whose best name sticker carries the most distinct vowels
+  // (y counts). vowels is that sheet's maximum, words the name
+  // sticker(s) reaching it. Images are Scryfall's normal-size
+  // scans, referenced by URL so the page stays a single file.
+  var STICKER_DECK = [
+    { name: "Playable Delusionary Hydra", vowels: 6, words: ["Delusionary"],
+      img: "https://cards.scryfall.io/normal/front/c/2/c27dffce-908c-45cf-bfe5-67af12467321.jpg?1783920636" },
+    { name: "Unassuming Gelatinous Serpent", vowels: 5, words: ["Gelatinous"],
+      img: "https://cards.scryfall.io/normal/front/7/9/7985d1dd-32cf-4c83-ae68-ee4961c1e6b9.jpg?1783920633" },
+    { name: "Unsanctioned Ancient Juggler", vowels: 5, words: ["Unsanctioned"],
+      img: "https://cards.scryfall.io/normal/front/3/b/3bf70946-5a50-4918-bb61-23be7c2cc75a.jpg?1783920647" },
+    { name: "Ancestral Hot Dog Minotaur", vowels: 4, words: ["Minotaur"],
+      img: "https://cards.scryfall.io/normal/front/3/4/34c3979d-60e7-44b5-bb9f-1b6b0f2b70c3.jpg?1783920643" },
+    { name: "Eldrazi Guacamole Tightrope", vowels: 4, words: ["Guacamole"],
+      img: "https://cards.scryfall.io/normal/front/b/8/b8f1abc7-1a86-4e43-8105-10c1c55e65ba.jpg?1783920653" },
+    { name: "Misunderstood Trapeze Elf", vowels: 4, words: ["Misunderstood"],
+      img: "https://cards.scryfall.io/normal/front/e/6/e6952074-d6c2-4fbe-88ca-6d42f83c7ee7.jpg?1783920652" },
+    { name: "Narrow-Minded Baloney Fireworks", vowels: 4, words: ["Narrow-Minded", "Baloney"],
+      img: "https://cards.scryfall.io/normal/front/1/b/1b516ae7-2891-40e9-80a1-48ec62171275.jpg?1783920649" },
+    { name: "Phyrexian Midway Bamboozle", vowels: 4, words: ["Phyrexian"],
+      img: "https://cards.scryfall.io/normal/front/5/d/5daeb14a-dcc5-4761-84a4-a60d22a6c944.jpg?1783920644" },
+    { name: "Unglued Pea-Brained Dinosaur", vowels: 4, words: ["Dinosaur"],
+      img: "https://cards.scryfall.io/normal/front/9/5/955c33c6-0cc6-47ec-8f71-8d169c02b243.jpg?1783920630" },
+    { name: "Cursed Firebreathing Yogurt", vowels: 3, words: ["Firebreathing", "Yogurt"],
+      img: "https://cards.scryfall.io/normal/front/6/5/6534ab2b-ed2e-4c51-914d-920dc2307f43.jpg?1783920643" }
+  ];
+
+  function renderStickerDraw(animate) {
+    var gridEl = document.getElementById("stickerGrid");
+    var summaryEl = document.getElementById("stickerSummary");
+    var drawBtn = document.getElementById("stickerDraw");
+    if (!stickerDrawn) {
+      summaryEl.innerHTML = "";
+      gridEl.innerHTML = [0, 1, 2].map(function () {
+        return '<div class="sticker-card" aria-hidden="true">' +
+          '<div class="sticker-img-wrap"><span class="sticker-slot-empty">?</span></div>' +
+          '<div class="sticker-name"></div>' +
+          '<div class="sticker-vowels"></div>' +
+          '<div class="sticker-words"></div></div>';
+      }).join("");
+      drawBtn.textContent = "3枚引く";
+      return;
+    }
+    var best = Math.max.apply(null, stickerDrawn.map(function (c) { return c.vowels; }));
+    summaryEl.innerHTML = "最大母音数" +
+      '<span class="sum-num">' + best + "</span>";
+    summaryEl.setAttribute("aria-label", "最大母音数 " + best);
+    gridEl.innerHTML = stickerDrawn.map(function (card) {
+      return '<div class="sticker-card' + (card.vowels === best ? " best" : "") +
+        (animate ? " dealt" : "") + '">' +
+        '<div class="sticker-img-wrap">' +
+          '<img src="' + card.img + '" alt="' + card.name + '（ステッカーシート）" />' +
+        "</div>" +
+        '<div class="sticker-name">' + card.name + "</div>" +
+        '<div class="sticker-vowels">最大母音数<span class="v-num">' + card.vowels + "</span></div>" +
+        '<div class="sticker-words">' + card.words.join("<br>") + "</div></div>";
+    }).join("");
+    drawBtn.textContent = "引き直す";
+  }
+
+  // Draw 3 distinct sheets from the 10, shown best-first so the
+  // sheet that sets the mana amount leads.
+  function drawStickers() {
+    var pool = STICKER_DECK.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    stickerDrawn = pool.slice(0, 3).sort(function (a, b) { return b.vowels - a.vowels; });
+    renderStickerDraw(true);
+    vibrate(25);
+  }
+
+  function openEx() {
+    // warm the image cache on first open so a draw shows the
+    // sheets immediately instead of loading them one by one
+    if (!stickerPreloaded) {
+      stickerPreloaded = true;
+      STICKER_DECK.forEach(function (card) {
+        var img = new Image();
+        img.src = card.img;
+      });
+    }
+    exOpen = true;
+    closeOverlay(menuOverlay);
+    exOverlay.classList.add("open");
+    vibrate(12);
+  }
+  function closeEx() {
+    if (!exOpen) return;
+    exOverlay.classList.remove("open");
+    exOpen = false;
+    vibrate(12);
+  }
+
+  (function initEx() {
+    renderStickerDraw(false);
+    document.getElementById("stickerDraw").addEventListener("click", drawStickers);
+    document.getElementById("exClose").addEventListener("click", closeEx);
+  })();
+
   function restartGame() {
     cmdMode = null;
     // a new game starts clean: every player's personal settings go
@@ -2462,9 +2786,7 @@
     // back to 0, defeat grayout ON
     state.players = [freshPlayer(state.startLife), freshPlayer(state.startLife),
                      freshPlayer(state.startLife), freshPlayer(state.startLife)];
-    // the timer also goes back to OFF at its initial time. Undo does
-    // not restore it: the undo handler keeps the current timer
-    // setting, and the remaining time is not part of the snapshot.
+    // the timer also goes back to OFF at its initial time
     state.timerOn = false;
     resetTimer();
     state.first = null;
@@ -2479,7 +2801,6 @@
   function decideFirst() {
     if (choosing) return;
     cmdMode = null;
-    pushUndo();
     choosing = true;
     delete banner.dataset.visible;
     update();
@@ -2685,7 +3006,6 @@
     var cur = cmdDamage(receiver, opp).slice();
     var next = Math.max(0, (cur[idx] || 0) + d);
     if (next === (cur[idx] || 0)) return;
-    pushUndo();
     var applied = next - (cur[idx] || 0);
     cur[idx] = next;
     rp.cmd[opp] = cur;
@@ -2719,7 +3039,6 @@
     if (rp.partner[opp]) {
       var cur = cmdDamage(receiver, opp).slice();
       if ((cur[1] || 0) > 0) {
-        pushUndo();
         rp.life += cur[1];
         // the B damage is being undone, so any lifelink life the
         // owner gained from it goes back too
