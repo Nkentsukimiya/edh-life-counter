@@ -299,7 +299,7 @@
      life total so showing/hiding them never shifts the number */
   .left-controls {
     position: absolute;
-    left: 8px; top: 50%;
+    left: 14px; top: 50%;
     transform: translateY(-50%);
     display: flex;
     flex-direction: column;
@@ -436,9 +436,9 @@
     border-radius: 999px;
     background: rgba(0,0,0,.62);
     color: #fff;
-    min-width: 82px;
-    min-height: 42px;
-    padding: 6px 16px;
+    min-width: 74px;
+    min-height: 38px;
+    padding: 5px 14px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4039,10 +4039,8 @@
     // OFF (hidden), partner and lifelink toggles OFF, commander tax
     // back to 0, defeat grayout ON. The commander-tax display
     // toggle is the exception: it survives the restart
-    var keepShowTax = state.players.map(function (pl) { return pl.showTax === true; });
     state.players = [freshPlayer(state.startLife), freshPlayer(state.startLife),
                      freshPlayer(state.startLife), freshPlayer(state.startLife)];
-    state.players.forEach(function (pl, i) { pl.showTax = keepShowTax[i]; });
     // the timer also goes back to OFF at its initial time
     state.timerOn = false;
     resetTimer();
