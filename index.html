@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="EDHライフカウンター" />
 <meta name="description" content="EDH（統率者戦）用の3〜4人ライフカウンター。Drain・Extort・Pingのワンタップ、統率者ダメージ、統率者税、毒、マナ／ストーム、先手決め、EX（ステッカーゴブリン、ランダムプレイヤー選択、ダンジョン）に対応。" />
-<link rel="icon" href="data:," />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="manifest" href="manifest.webmanifest" />
 <title>EDHライフカウンター</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -1318,6 +1319,16 @@
     object-fit: cover;
     display: block;
   }
+  .sticker-offline {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: center;
+    color: rgba(255,255,255,.45);
+  }
   .sticker-slot-empty {
     position: absolute; inset: 0;
     display: flex; align-items: center; justify-content: center;
@@ -1854,6 +1865,13 @@
     text-align: left;
   }
   .manual-menu-btn:active { background: rgba(255,255,255,.08); }
+  .menu-version {
+    padding: 2px 2px 0;
+    font-size: 11px;
+    color: rgba(255,255,255,.35);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
   .manual-menu-btn .chev {
     font-size: 24px;
     font-weight: 300;
@@ -2000,7 +2018,8 @@
         </button>
       </div>
       <div class="manual-body" id="manualBody">
-        <p>ブラウザで開いて、ホーム画面に追加して使うのがおすすめです。</p>
+        <p>ブラウザで開いて、「ホーム画面に追加」して使うのがおすすめです。<br>
+          一度開いておけば、ネットに接続しなくても使えます（ステッカーゴブリンの画像を除く）。</p>
         <h2>ライフ</h2>
         <p>タイルの右半分タップで +1、左半分タップで −1。<br>
           長押しで ±10 ずつ変わります。</p>
@@ -2008,14 +2027,14 @@
         <p>中央の歯車をタップすると開きます。<br>
           初手決め・リスタート・タイマー・ダイス・マナ・EXと、人数（3人／4人）の切り替えができます。</p>
         <h2>初手決め</h2>
-        <p>先手と進行方向をランダムに決めます。<br>
+        <p>先手とターン進行方向をランダムに決めます。<br>
           ターン進行方法表示はOFFにできます。</p>
         <h2>リスタート</h2>
         <p>ライフ・カウンター・タイマー・設定をすべて初期状態に戻します。</p>
         <h2>タイマー</h2>
         <p>初期値は60:00、分単位で調整できます。</p>
         <h2>ダイス</h2>
-        <p>D2・d4・d6・d8・d10・d12・d20を振れます。</p>
+        <p>d2・d4・d6・d8・d10・d12・d20を振れます。</p>
         <h2>マナ</h2>
         <p>浮いているマナとストーム数の管理画面です。<br>
           各色の −／＋ で増減でき、四隅のチップでライフも操作できます。<br>
@@ -2040,7 +2059,8 @@
         <h2>EX</h2>
         <p>雑多な機能です。追加してほしい機能募集中です。</p>
         <h3>ステッカーゴブリン</h3>
-        <p>最適な10枚から3枚をランダムに引きます。</p>
+        <p>最適な10枚から3枚をランダムに引きます。<br>
+          シート画像はネット接続時のみ表示されます。</p>
         <h3>ランダムプレイヤー選択</h3>
         <p>選択するプレイヤーを選ぶと、その人以外からランダムに1人を選びます。<br>
           脱落したプレイヤーは除外されます。全員から選ぶ設定にも切り替えられます。</p>
@@ -2058,6 +2078,17 @@
 <script>
 (function () {
   "use strict";
+
+  var APP_VERSION = "2027.01.01";
+
+  // Offline support: cache the app shell (see sw.js). The
+  // sticker sheet images stay online-only by design.
+  if ("serviceWorker" in navigator &&
+      (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
 
   var STORAGE_KEY = "edh-life-counter-v1";
 
@@ -3072,7 +3103,8 @@
         '<div class="desc">初手決めのときに時計回り／反時計回りを表示</div></div>' +
         switchHtml(state.showDirection, "回り方向を表示") + "</div>" +
       '<button type="button" class="manual-menu-btn" id="mManual">' +
-        '<span>使い方</span><span class="chev" aria-hidden="true">›</span></button>';
+        '<span>使い方</span><span class="chev" aria-hidden="true">›</span></button>' +
+      '<div class="menu-version">v' + APP_VERSION + '</div>';
 
     menuSheet.querySelector("#mClose").addEventListener("click", function () { closeOverlay(menuOverlay); });
     menuSheet.querySelector("#mFirst").addEventListener("click", function () {
@@ -3530,7 +3562,10 @@
       return '<div class="sticker-card' + (card.vowels === best ? " best" : "") +
         (animate ? " dealt" : "") + '">' +
         '<div class="sticker-img-wrap">' +
-          '<img src="' + card.img + '" alt="' + card.name + '（ステッカーシート）" />' +
+          (navigator.onLine
+            ? '<img src="' + card.img + '" alt="' + card.name + '（ステッカーシート）" ' +
+              'onerror="this.outerHTML=\'<span class=&quot;sticker-offline&quot;>オフラインでは表示できません</span>\'" />'
+            : '<span class="sticker-offline">オフラインでは表示できません</span>') +
         "</div>" +
         '<div class="sticker-name">' + card.name + "</div>" +
         '<div class="sticker-vowels">最大母音数<span class="v-num">' + card.vowels + "</span></div>" +
@@ -3572,7 +3607,7 @@
     title.classList.toggle("feature", view !== "list");
     document.getElementById("exBack").hidden = view === "list";
     exOverlay.setAttribute("aria-label", EX_TITLES[view]);
-    if (view === "sticker" && !stickerPreloaded) {
+    if (view === "sticker" && !stickerPreloaded && navigator.onLine) {
       // warm the image cache so a draw shows the sheets
       // immediately instead of loading them one by one
       stickerPreloaded = true;
@@ -3586,6 +3621,14 @@
     var panel = exOverlay.querySelector(".ex-panel");
     if (panel) panel.scrollTop = 0;
   }
+
+  // Going offline/online while the sticker view is open swaps
+  // the sheet images for the offline note (and back).
+  ["offline", "online"].forEach(function (ev) {
+    window.addEventListener(ev, function () {
+      if (exOpen && exView === "sticker") renderStickerDraw(false);
+    });
+  });
 
   function openEx(view) {
     exOpen = true;

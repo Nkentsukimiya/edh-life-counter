@@ -1,0 +1,1 @@
+{"background_color": "#000000", "description": "EDH（統率者戦）用の3〜4人ライフカウンター。オフラインでも使えます。", "display": "standalone", "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}], "lang": "ja", "name": "EDHライフカウンター", "orientation": "portrait", "scope": "./", "short_name": "EDHライフ", "start_url": "./index.html", "theme_color": "#000000"}
